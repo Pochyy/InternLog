@@ -55,6 +55,9 @@ export default function Journals() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editorError, setEditorError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiDraft, setAiDraft] = useState(false);
 
   const loadJournals = useCallback(async (activeFilters = { q: '', from: '', to: '' }) => {
     setLoading(true);
@@ -84,6 +87,8 @@ export default function Journals() {
     setEditingId(null);
     setForm({ ...EMPTY_FORM, entry_date: todayDate() });
     setEditorError('');
+    setAiError('');
+    setAiDraft(false);
     setSuccess('');
     setEditorOpen(true);
   };
@@ -99,6 +104,8 @@ export default function Journals() {
       ai_assisted: Boolean(journal.ai_assisted)
     });
     setEditorError('');
+    setAiError('');
+    setAiDraft(false);
     setSuccess('');
     setEditorOpen(true);
   };
@@ -107,6 +114,8 @@ export default function Journals() {
     setEditorOpen(false);
     setEditingId(null);
     setEditorError('');
+    setAiError('');
+    setAiDraft(false);
   };
 
   const handleSearch = (event) => {
@@ -124,6 +133,42 @@ export default function Journals() {
 
   const updateForm = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleAiPolish = async () => {
+    setAiError('');
+    setEditorError('');
+    setSuccess('');
+
+    if (form.raw_notes.trim().length < 10) {
+      setAiError('Write at least 10 characters of raw notes before asking AI to polish them.');
+      return;
+    }
+
+    setAiLoading(true);
+    try {
+      const res = await apiRequest('/journals/ai-polish', {
+        method: 'POST',
+        body: JSON.stringify({
+          entry_date: form.entry_date,
+          raw_notes: form.raw_notes.trim(),
+          skills_learned: form.skills_learned.trim(),
+          challenges_encountered: form.challenges_encountered.trim()
+        })
+      });
+
+      setForm((prev) => ({
+        ...prev,
+        polished_content: res.data?.draft || '',
+        ai_assisted: true
+      }));
+      setAiDraft(true);
+      setSuccess('AI draft generated. Review and edit it before saving.');
+    } catch (err) {
+      setAiError(err.message || 'Unable to generate an AI draft right now.');
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const handleSave = async (event) => {
@@ -492,9 +537,32 @@ export default function Journals() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" htmlFor="journal_polished">
-                    Polished Journal Entry
-                  </label>
+                  <div className="journal-ai-row">
+                    <label className="form-label" htmlFor="journal_polished" style={{ marginBottom: 0 }}>
+                      Polished Journal Entry
+                    </label>
+                    <button
+                      type="button"
+                      className="btn btn-accent"
+                      onClick={handleAiPolish}
+                      disabled={aiLoading || saving}
+                    >
+                      {aiLoading ? 'Polishing with AI...' : 'Enhance with AI'}
+                    </button>
+                  </div>
+
+                  {aiDraft && (
+                    <div className="journal-ai-draft-note" role="status">
+                      AI draft — review and edit it before saving.
+                    </div>
+                  )}
+
+                  {aiError && (
+                    <div className="alert alert-error" role="alert" style={{ marginTop: '0.6rem' }}>
+                      <span>{aiError}</span>
+                    </div>
+                  )}
+
                   <textarea
                     id="journal_polished"
                     className="form-input form-textarea"
@@ -504,7 +572,8 @@ export default function Journals() {
                     onChange={(event) => updateForm('polished_content', event.target.value)}
                   />
                   <span className="field-hint">
-                    Optional. The polished entry is preferred when your journal is displayed.
+                    Optional. AI output is a draft only; nothing is saved until you click Save Journal
+                    Entry.
                   </span>
                 </div>
 
