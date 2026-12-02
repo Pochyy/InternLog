@@ -65,6 +65,40 @@
   - Captured 10 live browser screenshots via Playwright and compiled `docs/Increment-2-Completion-Report.pdf` matching the official IT342 PD2 report template.
   - Updated `README.md`, `PROJECT_SUMMARY.md`, and `AI_CONTINUATION.md`, then committed and pushed `main` to `origin/main`.
 
+### Session 4: Increment 3 Execution — Time Logs, Live Metrics, Journals, AI Polish, and Report
+* **Timestamp:** 2026-12-02
+* **Branches and Pull Requests:**
+  * `feature/increment3-time-logs` → PR [#1](https://github.com/Pochyy/InternLog/pull/1)
+  * `feature/increment3-hours-progress` → PR [#2](https://github.com/Pochyy/InternLog/pull/2)
+  * `feature/increment3-journals` → PR [#3](https://github.com/Pochyy/InternLog/pull/3)
+  * `feature/increment3-ai-polish` → PR [#4](https://github.com/Pochyy/InternLog/pull/4)
+  * `docs/increment3-completion-report` → final documentation/report branch
+  * Integration branch: `Increment-3`; final release merged into `main` and tagged `increment-3-submission`.
+* **Backend changes:**
+  * Added `daily_time_logs` and `journal_entries` tables with indexes and per-user/date uniqueness.
+  * Added `logController` and `logRoutes`: time in, time out, history, edit, delete, summary, today, active-session rules, duplicate-date prevention, and server-side rendered minutes.
+  * Added `metricsService`: live rendered/remaining/percentage metrics, actual-average completion forecast, and OJT profile cache recalculation.
+  * Added `journalController` and `journalRoutes`: journal CRUD, date/keyword search, duplicate prevention, and row-level isolation.
+  * Added `geminiService`: backend-only Gemini REST integration, 10-second timeout, 10-requests/minute per-user rate limit, graceful missing-key/upstream failure handling.
+  * Added `backend/tests/dateTime.test.js`, `increment3.test.js`, and `regression.test.js` using Node's test runner and Supertest.
+* **Frontend changes:**
+  * Added `/time-logs` workspace with clock in/out, active timer, summary cards, history, filters, edit modal, delete confirmation, setup-required state, and stale-session warning.
+  * Added `/journals` workspace with journal CRUD, keyword/date filters, editor, AI draft button, editable draft textarea, AI-review badge, and AI-assisted saved state.
+  * Updated `StudentDashboard` with live metrics, today's attendance card, active module links, and actual-average forecast copy.
+  * Updated `Navbar` and `App` routes for Time Logs and Journal.
+  * Added responsive CSS for the new workspaces and a 360 px navigation/layout fix.
+* **Verification:**
+  * Backend suite: 43 tests passing.
+  * Frontend production build: passing.
+  * Browser verification: time in/out, edit/delete, duplicate-date error, invalid time-out error, journal CRUD/search/date filter, AI draft review (mock Gemini), saved AI-assisted entry, profile regression, and 360 px checks.
+  * Screenshots: `docs/screenshots/increment3/`.
+* **Documentation:**
+  * Added `docs/superpowers/specs/2026-12-02-increment-3-design.md`.
+  * Added `docs/superpowers/plans/2026-12-02-increment-3-core.md`.
+  * Added `docs/Increment-3-Completion-Report.pdf`.
+  * Updated `README.md`, `PROJECT_SUMMARY.md`, and this handoff file.
+* **Known limitation:** Live AI verification requires a Google AI Studio `GEMINI_API_KEY` in `backend/.env`. The AI UI flow was verified against a Gemini-compatible local mock; the production integration is implemented and covered by backend tests. Do not commit the key.
+
 ---
 
 ## 3. Architecture & Code Conventions
@@ -104,56 +138,73 @@
 
 ## 4. Current Database Schema Summary
 
-The database is defined in `backend/src/config/db.js`.
+The database is defined in `backend/src/config/db.js`. `DB_PATH` is environment-configurable for tests, and `SEED_DEMO=false` disables the demo seed.
 
 1. **`users` Table:**
    * Columns: `user_id` (TEXT PK), `google_id` (TEXT UNIQUE), `email` (TEXT UNIQUE NOT NULL), `full_name` (TEXT NOT NULL), `password_hash` (TEXT NOT NULL), `role` (TEXT DEFAULT 'student'), `profile_picture_url` (TEXT), `student_id_number` (TEXT), `contact_number` (TEXT), `academic_program` (TEXT), `created_at` (TEXT NOT NULL), `updated_at` (TEXT), `last_login_at` (TEXT).
 2. **`ojt_profiles` Table:**
-   * Columns: `profile_id` (TEXT PK), `user_id` (TEXT UNIQUE FK -> users), `company_name` (TEXT NOT NULL), `required_hours` (REAL DEFAULT 300), `rendered_hours` (REAL DEFAULT 0), `start_date` (TEXT NOT NULL), `working_days` (TEXT NOT NULL), `estimated_completion_date` (TEXT), `updated_at` (TEXT NOT NULL).
+   * Columns: `profile_id` (TEXT PK), `user_id` (TEXT UNIQUE FK -> users), `company_name` (TEXT NOT NULL), `required_hours` (REAL DEFAULT 300), `rendered_hours` (REAL DEFAULT 0, cache), `start_date` (TEXT NOT NULL), `working_days` (TEXT NOT NULL), `estimated_completion_date` (TEXT, cache), `updated_at` (TEXT NOT NULL).
 3. **`revoked_tokens` Table:**
    * Columns: `token` (TEXT PK), `revoked_at` (TEXT NOT NULL).
 4. **`password_reset_tokens` Table:**
    * Columns: `reset_id` (TEXT PK), `user_id` (TEXT FK -> users), `token_hash` (TEXT UNIQUE NOT NULL), `expires_at` (TEXT NOT NULL), `used_at` (TEXT), `created_at` (TEXT NOT NULL).
+5. **`daily_time_logs` Table:**
+   * Columns: `log_id` (TEXT PK), `user_id` (TEXT FK -> users), `log_date` (TEXT NOT NULL), `time_in` (TEXT NOT NULL), `time_out` (TEXT), `break_minutes` (INTEGER DEFAULT 60), `rendered_minutes` (INTEGER DEFAULT 0), `status` (`in_progress` or `completed`), `created_at`, `updated_at`.
+   * Unique constraint: `(user_id, log_date)`.
+6. **`journal_entries` Table:**
+   * Columns: `journal_id` (TEXT PK), `user_id` (TEXT FK -> users), `entry_date` (TEXT NOT NULL), `raw_notes` (TEXT NOT NULL), `polished_content` (TEXT), `skills_learned` (TEXT), `challenges_encountered` (TEXT), `ai_assisted` (INTEGER DEFAULT 0), `created_at`, `updated_at`.
+   * Unique constraint: `(user_id, entry_date)`.
+
+Shared services:
+
+* `backend/src/services/metricsService.js` — rendered minutes/hours, remaining, percentage, actual-average forecast, profile cache.
+* `backend/src/services/geminiService.js` — Gemini REST client, timeout, rate limit, missing-key handling.
 
 ---
 
-## 5. Next Steps & Recommended Increment 3 Roadmap
+## 5. Next Steps & Recommended Increment 4 Roadmap
 
-When instructed by the user to proceed with feature development, the next planned increment is **Project Development Increment 3 (Daily Time Logging & Smart Journal System)**:
+Increment 3 is implemented, tested, documented, and ready for final release.
 
-### 5.1 Schema Additions Needed for Increment 2
-1. **`daily_time_logs` Table:**
-   * `log_id` (TEXT PK)
-   * `user_id` (TEXT FK -> users)
-   * `log_date` (TEXT NOT NULL)
-   * `time_in` (TEXT NOT NULL)
-   * `time_out` (TEXT)
-   * `lunch_break_hours` (REAL DEFAULT 1.0)
-   * `hours_rendered` (REAL NOT NULL)
-   * `status` (TEXT DEFAULT 'completed') -- 'in_progress', 'completed'
-   * `created_at`, `updated_at` (TEXT)
-2. **`journal_entries` Table:**
-   * `journal_id` (TEXT PK)
-   * `log_id` (TEXT FK -> daily_time_logs, nullable)
-   * `user_id` (TEXT FK -> users)
-   * `entry_date` (TEXT NOT NULL)
-   * `raw_notes` (TEXT)
-   * `polished_content` (TEXT)
-   * `skills_learned` (TEXT)
-   * `challenges_encountered` (TEXT)
-   * `created_at`, `updated_at` (TEXT)
+### 5.1 Completed in Increment 3
+* Daily time in/time out with chronological validation, duplicate-date prevention, break deduction, edit/delete, and active-session rules.
+* Live rendered/remaining/percentage metrics and actual-average completion forecast.
+* Daily journal CRUD with keyword and date-range search.
+* Gemini AI draft endpoint with human-in-the-loop review and graceful failure states.
+* Responsive Time Logs and Journal workspaces.
+* Regression coverage for Increments 1 and 2.
+* Completion report and screenshot evidence.
 
-### 5.2 Planned Increment 2 Endpoints
-* `GET /api/logs` — List student daily logs (with date filtering).
-* `POST /api/logs/time-in` — Clock in for the current day.
-* `POST /api/logs/time-out` — Clock out and compute daily rendered hours.
-* `POST /api/journals` — Create or update daily work journal.
-* `POST /api/journals/ai-polish` — Gemini AI endpoint to format raw notes into professional journal entries.
+### 5.2 Recommended Increment 4
+1. **Weekly Report Compilation (`FR-4.1` – `FR-4.4`):**
+   * Aggregate daily logs and journals by training week.
+   * Compute weekly rendered hours.
+   * Generate a Gemini executive summary for the week.
+   * Allow the student to review and edit the summary.
+2. **Printable PDF Export (`FR-4.5`):**
+   * Standard school-ready report layout.
+   * Student metadata, company information, daily logs, and weekly summary.
+3. **Brevo Email Reminders (`FR-5.1` – `FR-5.5`):**
+   * Evening unlogged-day reminders.
+   * End-of-week pending-report reminders.
+   * Notification log to prevent duplicate alerts.
+4. **Security Hardening:**
+   * Add a `token_version` claim so password changes/resets invalidate all active sessions.
+5. **Final Release:**
+   * Google OAuth 2.0.
+   * Companion Android client.
+   * Final SRS alignment review and deployment hardening.
 
-### 5.3 Planned Increment 2 Frontend Additions
-* **Daily Time Clock Card:** Interactive Time In / Time Out buttons with active timer.
-* **Daily Journal Editor:** Modal or dedicated page to record daily learnings and polish with AI.
-* **Attendance History Table:** Filterable table showing daily logs and hours rendered.
+### 5.3 Live AI Verification Note
+The AI endpoint and UI flow are implemented and covered by backend tests using a Gemini-compatible mock. A live Google AI Studio key must be placed in `backend/.env` as `GEMINI_API_KEY` before claiming live Gemini verification in the final report. Never commit the key.
+
+### 5.4 Increment 3 Artifacts
+* Design: `docs/superpowers/specs/2026-12-02-increment-3-design.md`
+* Plan: `docs/superpowers/plans/2026-12-02-increment-3-core.md`
+* Screenshots: `docs/screenshots/increment3/`
+* Report: `docs/Increment-3-Completion-Report.pdf`
+* Integration branch: `Increment-3`
+* Release tag: `increment-3-submission`
 
 ---
 
