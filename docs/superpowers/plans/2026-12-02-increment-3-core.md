@@ -194,7 +194,7 @@ Update `backend/package.json`:
 "scripts": {
   "start": "node src/server.js",
   "dev": "node --watch src/server.js",
-  "test": "node --test tests"
+  "test": "node --test \"tests/*.test.js\""
 },
 "devDependencies": {
   "supertest": "^7.0.0"
