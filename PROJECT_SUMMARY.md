@@ -447,4 +447,4 @@ Current suite: **44 tests passing**. The frontend timezone helper has 3 addition
 | `feature/increment3-ai-polish` | FR-3.3–3.4 | [#4](https://github.com/Pochyy/InternLog/pull/4) |
 | `docs/increment3-completion-report` | Regression, screenshots, docs, report | Final release PR |
 
-The integration branch is `Increment-3`; the final release PR is [#6](https://github.com/Pochyy/InternLog/pull/6). The `increment-3-submission` tag is created when the report is merged into `main`.
+The integration branch is `Increment-3`; the final release PR is [#6](https://github.com/Pochyy/InternLog/pull/6), merged into `main` and tagged `increment-3-submission`.

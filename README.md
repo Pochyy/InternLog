@@ -396,4 +396,4 @@ The seed also creates 15 completed demo time logs totaling 120 hours and three d
 | `feature/increment3-ai-polish` | FR-3.3–3.4: Gemini polish and human-in-the-loop | [#4](https://github.com/Pochyy/InternLog/pull/4) |
 | `docs/increment3-completion-report` | Regression, screenshots, documentation, report | Final release PR |
 
-The integration branch is `Increment-3`; the final release PR is [#6](https://github.com/Pochyy/InternLog/pull/6). The `increment-3-submission` tag is created when the report is merged into `main`.
+The integration branch is `Increment-3`; the final release PR is [#6](https://github.com/Pochyy/InternLog/pull/6), merged into `main` and tagged `increment-3-submission`.
