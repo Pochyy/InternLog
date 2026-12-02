@@ -1057,4 +1057,323 @@ body {
   .navbar {
     padding: 0.65rem 1rem;
   }
+
+  .navbar-container {
+    align-items: flex-start;
+  }
+
+  .nav-user {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+
+  .nav-links {
+    order: 2;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .user-profile-pill {
+    order: 1;
+  }
+
+  .btn-outline-nav {
+    order: 3;
+  }
+
+  .user-name {
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* ==========================================================================
+   INCREMENT 3 — DAILY TIME LOG WORKSPACE
+   ========================================================================== */
+.time-log-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.time-log-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.time-log-summary .bento-card {
+  padding: 1.3rem;
+}
+
+.time-log-clock {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(220px, 0.75fr);
+  gap: 1.75rem;
+  align-items: start;
+}
+
+.time-log-side {
+  border-left: 1px solid var(--color-border-subtle);
+  padding-left: 1.5rem;
+}
+
+.time-log-side-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #0F766E;
+  margin-bottom: 0.75rem;
+}
+
+.time-log-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding-left: 1rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.time-log-today-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 0.75rem;
+}
+
+.time-log-today-grid .info-item {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.time-log-today-grid .info-val {
+  text-align: left;
+}
+
+.time-log-active-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  margin-top: 1.1rem;
+  padding: 1rem 1.1rem;
+  border-radius: 14px;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+}
+
+.time-log-timer {
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #0F766E;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.time-log-timeout-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.time-log-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.time-log-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1.1rem;
+}
+
+.time-log-filter {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.1rem;
+}
+
+.time-log-filter .form-group {
+  min-width: 170px;
+}
+
+.time-log-filter-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.time-log-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.time-log-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.time-log-table th {
+  text-align: left;
+  padding: 0.8rem 0.9rem;
+  background: #F8FAFC;
+  color: var(--color-muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.time-log-table td {
+  padding: 0.8rem 0.9rem;
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-foreground);
+  vertical-align: middle;
+}
+
+.time-log-table tbody tr:hover {
+  background: #F8FAFC;
+}
+
+.time-log-date {
+  font-weight: 700;
+  color: var(--color-foreground);
+}
+
+.time-log-day {
+  font-size: 0.76rem;
+  color: var(--color-muted-foreground);
+  margin-top: 0.15rem;
+}
+
+.time-log-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.time-log-status.completed {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border: 1px solid #A7F3D0;
+}
+
+.time-log-status.in-progress {
+  background: #FFEDD5;
+  color: #9A3412;
+  border: 1px solid #FDBA74;
+}
+
+.time-log-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.time-log-actions .btn {
+  min-height: 32px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.76rem;
+}
+
+.time-log-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--color-muted-foreground);
+  border: 1px dashed var(--color-border);
+  border-radius: 14px;
+  background: #F8FAFC;
+}
+
+.time-log-empty-title {
+  color: var(--color-foreground);
+  font-weight: 800;
+  font-size: 1rem;
+  margin-bottom: 0.3rem;
+}
+
+.time-log-muted {
+  color: var(--color-muted-foreground);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.time-log-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 960px) {
+  .time-log-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .time-log-clock {
+    grid-template-columns: 1fr;
+  }
+
+  .time-log-side {
+    border-left: none;
+    border-top: 1px solid var(--color-border-subtle);
+    padding-left: 0;
+    padding-top: 1.25rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .time-log-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .time-log-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .time-log-filter {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .time-log-filter .form-group {
+    min-width: 0;
+  }
+
+  .time-log-active-box {
+    align-items: flex-start;
+  }
+
+  .time-log-timeout-row {
+    width: 100%;
+  }
+
+  .time-log-timeout-row .form-group {
+    flex: 1;
+    min-width: 140px;
+  }
 }
