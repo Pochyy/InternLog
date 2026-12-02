@@ -5,7 +5,8 @@ const {
   getJournal,
   createJournal,
   updateJournal,
-  deleteJournal
+  deleteJournal,
+  aiPolish
 } = require('../controllers/journalController');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 
@@ -14,6 +15,7 @@ router.use(authenticateToken);
 router.use(requireRole('student'));
 
 router.get('/', listJournals);
+router.post('/ai-polish', aiPolish);
 router.post('/', createJournal);
 router.get('/:journalId', getJournal);
 router.put('/:journalId', updateJournal);

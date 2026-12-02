@@ -526,3 +526,94 @@ test('cross-user journal access returns 404', async () => {
     .set('Authorization', `Bearer ${other}`);
   assert.equal(remove.status, 404);
 });
+
+test('AI polish without a key returns a controlled 503 and writes nothing', async () => {
+  const token = await registerStudent();
+  const before = await request(app)
+    .get('/api/journals')
+    .set('Authorization', `Bearer ${token}`);
+
+  const res = await request(app)
+    .post('/api/journals/ai-polish')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      entry_date: '2026-12-01',
+      raw_notes: 'Fixed a login bug and reviewed server logs.'
+    });
+  assert.equal(res.status, 503);
+
+  const after = await request(app)
+    .get('/api/journals')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(after.body.data.journals.length, before.body.data.journals.length);
+});
+
+test('AI polish with a mocked Gemini failure returns a controlled error and writes nothing', async () => {
+  const http = require('node:http');
+  const mock = http.createServer((req, res) => {
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'upstream failure' } }));
+  });
+  await new Promise((resolve) => mock.listen(0, '127.0.0.1', resolve));
+  const port = mock.address().port;
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.GEMINI_API_BASE_URL = `http://127.0.0.1:${port}`;
+
+  try {
+    const token = await registerStudent();
+    const res = await request(app)
+      .post('/api/journals/ai-polish')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        entry_date: '2026-12-01',
+        raw_notes: 'Fixed a login bug and reviewed server logs.'
+      });
+    assert.equal(res.status, 502);
+
+    const list = await request(app)
+      .get('/api/journals')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(list.body.data.journals.length, 0);
+  } finally {
+    process.env.GEMINI_API_KEY = '';
+    delete process.env.GEMINI_API_BASE_URL;
+    await new Promise((resolve) => mock.close(resolve));
+  }
+});
+
+test('AI polish with a mocked Gemini response returns a draft and writes nothing', async () => {
+  const http = require('node:http');
+  const mock = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'Today I resolved a login issue.' }] } }]
+    }));
+  });
+  await new Promise((resolve) => mock.listen(0, '127.0.0.1', resolve));
+  const port = mock.address().port;
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.GEMINI_API_BASE_URL = `http://127.0.0.1:${port}`;
+
+  try {
+    const token = await registerStudent();
+    const res = await request(app)
+      .post('/api/journals/ai-polish')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        entry_date: '2026-12-01',
+        raw_notes: 'Fixed a login bug and reviewed server logs.'
+      });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.draft, 'Today I resolved a login issue.');
+    assert.equal(res.body.data.persisted, false);
+
+    const list = await request(app)
+      .get('/api/journals')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(list.body.data.journals.length, 0);
+  } finally {
+    process.env.GEMINI_API_KEY = '';
+    delete process.env.GEMINI_API_BASE_URL;
+    await new Promise((resolve) => mock.close(resolve));
+  }
+});
