@@ -4,17 +4,37 @@ import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../api';
 import OjtSetupModal from '../components/OjtSetupModal';
 
+function formatDateLabel(dateString) {
+  if (!dateString) return '—';
+  const date = new Date(`${dateString}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return dateString;
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+}
+
 export default function StudentDashboard() {
   const { user, ojtProfile, setOjtProfile } = useAuth();
   const [metrics, setMetrics] = useState({
+    profile_configured: false,
     required_hours: 0,
     rendered_hours: 0,
     remaining_hours: 0,
     completion_percentage: 0,
-    estimated_completion_date: null
+    estimated_completion_date: null,
+    average_daily_hours: 0
   });
   const [showSetupModal, setShowSetupModal] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
+  const [todayData, setTodayData] = useState({
+    date: '',
+    log: null,
+    active_session: null,
+    profile_configured: false
+  });
+  const [loadingToday, setLoadingToday] = useState(true);
 
   useEffect(() => {
     async function loadProfile() {
@@ -33,10 +53,35 @@ export default function StudentDashboard() {
     loadProfile();
   }, [setOjtProfile]);
 
-  const handleProfileSaved = (data) => {
+  useEffect(() => {
+    async function loadToday() {
+      try {
+        const res = await apiRequest('/logs/today', { method: 'GET' });
+        if (res.success && res.data) {
+          setTodayData(res.data);
+        }
+      } catch (err) {
+        console.error('Error loading today’s attendance:', err);
+      } finally {
+        setLoadingToday(false);
+      }
+    }
+    loadToday();
+  }, []);
+
+  const handleProfileSaved = async (data) => {
     setOjtProfile(data.ojt_profile);
     setMetrics(data.metrics);
     setShowSetupModal(false);
+
+    try {
+      const res = await apiRequest('/logs/today', { method: 'GET' });
+      if (res.success && res.data) {
+        setTodayData(res.data);
+      }
+    } catch (err) {
+      console.error('Error refreshing today’s attendance after setup:', err);
+    }
   };
 
   return (
@@ -114,40 +159,70 @@ export default function StudentDashboard() {
               </p>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-accent"
-              onClick={() => setShowSetupModal(true)}
-            >
-              <svg
-                width="17"
-                height="17"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <Link to="/time-logs" className="btn btn-accent">
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+                <span>Log Time</span>
+              </Link>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setShowSetupModal(true)}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.16)',
+                  color: '#FFFFFF',
+                  border: '1px solid rgba(255, 255, 255, 0.28)'
+                }}
               >
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-              </svg>
-              <span>{ojtProfile ? 'Edit OJT Setup' : 'Configure OJT Details'}</span>
-            </button>
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+                <span>{ojtProfile ? 'Edit OJT Setup' : 'Configure OJT Details'}</span>
+              </button>
+            </div>
           </div>
 
           <div className="hero-progress-box">
             <div className="hero-progress-header">
               <span>Overall Internship Progress</span>
               <span style={{ color: '#FDBA74', fontSize: '0.95rem' }}>
-                {metrics.completion_percentage}% Completed
+                {metrics.profile_configured
+                  ? `${metrics.completion_percentage}% Completed`
+                  : 'Setup Required'}
               </span>
             </div>
             <div className="progress-track">
               <div
                 className="progress-fill"
-                style={{ width: `${Math.min(100, metrics.completion_percentage)}%` }}
+                style={{
+                  width: metrics.profile_configured
+                    ? `${Math.min(100, metrics.completion_percentage)}%`
+                    : '0%'
+                }}
               />
             </div>
           </div>
@@ -175,10 +250,14 @@ export default function StudentDashboard() {
               </div>
             </div>
             <div className="stat-value" style={{ fontSize: '1.65rem', marginTop: '0.35rem' }}>
-              {metrics.estimated_completion_date || 'Pending Setup'}
+              {metrics.estimated_completion_date
+                ? formatDateLabel(metrics.estimated_completion_date)
+                : 'Pending Setup'}
             </div>
             <div className="stat-subtext">
-              Projected end date based on 8 hrs/day across your active working days.
+              {metrics.average_daily_hours
+                ? `Projected end date based on a ${metrics.average_daily_hours} hrs/day average across your active working days.`
+                : 'Projected end date based on your active working days.'}
             </div>
           </div>
 
@@ -214,7 +293,7 @@ export default function StudentDashboard() {
             </div>
           </div>
           <div className="stat-value">
-            {ojtProfile ? `${metrics.required_hours}h` : 'Not Set'}
+            {metrics.profile_configured ? `${metrics.required_hours}h` : '—'}
           </div>
           <div className="stat-subtext">Target internship duration</div>
         </div>
@@ -230,8 +309,10 @@ export default function StudentDashboard() {
               </svg>
             </div>
           </div>
-          <div className="stat-value">{metrics.rendered_hours}h</div>
-          <div className="stat-subtext">Validated cumulative hours</div>
+          <div className="stat-value">
+            {metrics.profile_configured ? `${metrics.rendered_hours}h` : '—'}
+          </div>
+          <div className="stat-subtext">Logged cumulative hours</div>
         </div>
 
         {/* Bento Tile 5 (Span 3): Hours Remaining */}
@@ -248,7 +329,7 @@ export default function StudentDashboard() {
             </div>
           </div>
           <div className="stat-value">
-            {ojtProfile ? `${metrics.remaining_hours}h` : '—'}
+            {metrics.profile_configured ? `${metrics.remaining_hours}h` : '—'}
           </div>
           <div className="stat-subtext">Remaining balance to finish</div>
         </div>
@@ -279,7 +360,93 @@ export default function StudentDashboard() {
           </div>
         </div>
 
-        {/* Bento Tile 7 (Span 6): OJT Placement & Student Profile Card */}
+        {/* Bento Tile 7 (Span 12): Today's Attendance */}
+        <div className="bento-card bento-span-12">
+          <div className="panel-header">
+            <div className="panel-title-wrap">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#0D9488"
+                strokeWidth="2.2"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+              <h2>Today&apos;s Attendance</h2>
+            </div>
+            <Link
+              to="/time-logs"
+              className="btn btn-ghost"
+              style={{ minHeight: '36px', padding: '0.35rem 0.85rem', fontSize: '0.8rem' }}
+            >
+              Open Time Logs
+            </Link>
+          </div>
+
+          {loadingToday ? (
+            <p style={{ color: 'var(--color-muted-foreground)', fontSize: '0.88rem' }}>
+              Loading today&apos;s attendance...
+            </p>
+          ) : !todayData.profile_configured ? (
+            <p style={{ color: 'var(--color-muted-foreground)', fontSize: '0.88rem' }}>
+              Configure your OJT placement to unlock daily time logging.
+            </p>
+          ) : todayData.log ? (
+            <div className="dashboard-today-grid">
+              <div className="info-item">
+                <span className="info-key">Date</span>
+                <span className="info-val">{formatDateLabel(todayData.log.log_date)}</span>
+              </div>
+              <div className="info-item">
+                <span className="info-key">Time In</span>
+                <span className="info-val">{todayData.log.time_in}</span>
+              </div>
+              <div className="info-item">
+                <span className="info-key">Time Out</span>
+                <span className="info-val">{todayData.log.time_out || '—'}</span>
+              </div>
+              <div className="info-item">
+                <span className="info-key">Rendered</span>
+                <span className="info-val">{todayData.log.hours_rendered}h</span>
+              </div>
+              <div className="info-item">
+                <span className="info-key">Status</span>
+                <span className="info-val">
+                  <span className={`time-log-status ${todayData.log.status}`}>
+                    {todayData.log.status === 'completed' ? 'Completed' : 'In Progress'}
+                  </span>
+                </span>
+              </div>
+            </div>
+          ) : todayData.active_session ? (
+            <div className="alert alert-warning" style={{ marginBottom: 0 }}>
+              <span>
+                You have an unfinished session for{' '}
+                {formatDateLabel(todayData.active_session.log_date)}. Complete it before starting a
+                new time log.
+              </span>
+              <Link to="/time-logs" className="btn btn-accent">
+                Complete Session
+              </Link>
+            </div>
+          ) : (
+            <div className="dashboard-today-empty">
+              <div>
+                <strong>No time log for today yet.</strong>
+                <p>Clock in from the Time Logs workspace to start tracking your shift.</p>
+              </div>
+              <Link to="/time-logs" className="btn btn-secondary">
+                Clock In Now
+              </Link>
+            </div>
+          )}
+        </div>
+
+        {/* Bento Tile 8 (Span 6): OJT Placement & Student Profile Card */}
         <div className="bento-card bento-span-6">
           <div className="panel-header">
             <div className="panel-title-wrap">
@@ -407,7 +574,16 @@ export default function StudentDashboard() {
                 Record your daily shift timestamps with automatic rendered hours computation.
               </div>
             </div>
-            <span className="badge-upcoming">Coming Soon</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <span className="badge-active">Active</span>
+              <Link
+                to="/time-logs"
+                className="btn btn-ghost"
+                style={{ minHeight: '30px', padding: '0.2rem 0.6rem', fontSize: '0.76rem' }}
+              >
+                Open
+              </Link>
+            </div>
           </div>
 
           <div className="module-item">
@@ -418,7 +594,16 @@ export default function StudentDashboard() {
                 assistance.
               </div>
             </div>
-            <span className="badge-upcoming">Coming Soon</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <span className="badge-active">Active</span>
+              <Link
+                to="/journals"
+                className="btn btn-ghost"
+                style={{ minHeight: '30px', padding: '0.2rem 0.6rem', fontSize: '0.76rem' }}
+              >
+                Open
+              </Link>
+            </div>
           </div>
 
           <div className="module-item" style={{ marginBottom: 0 }}>

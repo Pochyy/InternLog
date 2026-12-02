@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InternLog — Project Development 3 Completion Report</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 17mm 15mm 18mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: #0f172a;
+      font-size: 10.5pt;
+      line-height: 1.48;
+      background: #ffffff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    h1, h2, h3, h4 {
+      margin: 0;
+      color: #134e4a;
+      letter-spacing: -0.02em;
+      page-break-after: avoid;
+    }
+
+    h1 {
+      font-size: 30pt;
+      line-height: 1.08;
+      font-weight: 800;
+    }
+
+    h2 {
+      font-size: 18pt;
+      font-weight: 800;
+      padding-bottom: 3mm;
+      border-bottom: 2px solid #0d9488;
+      margin-bottom: 5mm;
+    }
+
+    h3 {
+      font-size: 13pt;
+      font-weight: 800;
+      margin: 6mm 0 2.5mm;
+      color: #0f766e;
+    }
+
+    h4 {
+      font-size: 11pt;
+      font-weight: 800;
+      margin: 4mm 0 1.5mm;
+    }
+
+    p {
+      margin: 0 0 2.8mm;
+    }
+
+    ul, ol {
+      margin: 0 0 3mm 5mm;
+      padding: 0;
+    }
+
+    li {
+      margin-bottom: 1.2mm;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 2mm 0 5mm;
+      font-size: 9.2pt;
+      page-break-inside: auto;
+    }
+
+    tr {
+      page-break-inside: avoid;
+    }
+
+    thead {
+      display: table-header-group;
+    }
+
+    th {
+      background: #134e4a;
+      color: #ffffff;
+      text-align: left;
+      padding: 2.2mm 2.4mm;
+      font-size: 8.4pt;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      vertical-align: top;
+    }
+
+    td {
+      border: 1px solid #dbe3ea;
+      padding: 2.1mm 2.4mm;
+      vertical-align: top;
+    }
+
+    tbody tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    .muted {
+      color: #475569;
+    }
+
+    .small {
+      font-size: 8.8pt;
+    }
+
+    .tiny {
+      font-size: 8pt;
+    }
+
+    .teal {
+      color: #0f766e;
+    }
+
+    .amber {
+      color: #b45309;
+    }
+
+    .status {
+      display: inline-block;
+      padding: 0.6mm 2.2mm;
+      border-radius: 99px;
+      font-size: 7.8pt;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .status.complete {
+      background: #d1fae5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+    }
+
+    .status.partial {
+      background: #fef3c7;
+      color: #b45309;
+      border: 1px solid #fcd34d;
+    }
+
+    .status.planned {
+      background: #e2e8f0;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    }
+
+    .status.major {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+    }
+
+    .status.minor {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+    }
+
+    .cover {
+      min-height: 242mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+    }
+
+    .cover-top {
+      border-radius: 8mm;
+      background: linear-gradient(135deg, #134e4a 0%, #0f766e 58%, #0d9488 100%);
+      color: #ffffff;
+      padding: 18mm 15mm;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cover-top::after {
+      content: "";
+      position: absolute;
+      width: 85mm;
+      height: 85mm;
+      right: -25mm;
+      top: -25mm;
+      border-radius: 50%;
+      background: rgba(245, 158, 11, 0.24);
+    }
+
+    .cover-kicker {
+      font-size: 9pt;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      font-weight: 800;
+      color: #ccfbf1;
+      margin-bottom: 6mm;
+    }
+
+    .cover-title {
+      color: #ffffff;
+      max-width: 155mm;
+    }
+
+    .cover-subtitle {
+      color: #ccfbf1;
+      font-size: 13pt;
+      margin-top: 3mm;
+      max-width: 145mm;
+    }
+
+    .cover-meta {
+      margin-top: 9mm;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3mm 10mm;
+      font-size: 9.5pt;
+      color: #f0fdfa;
+    }
+
+    .cover-meta strong {
+      display: block;
+      color: #ffffff;
+      font-size: 8pt;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 0.7mm;
+    }
+
+    .cover-bottom {
+      padding-top: 8mm;
+    }
+
+    .cover-bottom table {
+      margin: 0;
+    }
+
+    .toc {
+      margin-top: 6mm;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2mm 10mm;
+      font-size: 9.5pt;
+    }
+
+    .toc div {
+      padding: 1.5mm 0;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .toc span {
+      color: #64748b;
+      font-weight: 700;
+      margin-right: 2mm;
+    }
+
+    .callout {
+      border-left: 4px solid #0d9488;
+      background: #f0fdfa;
+      padding: 3.5mm 4mm;
+      border-radius: 0 3mm 3mm 0;
+      margin: 3mm 0 5mm;
+    }
+
+    .callout.amber {
+      border-left-color: #f59e0b;
+      background: #fffbeb;
+    }
+
+    .callout p:last-child {
+      margin-bottom: 0;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5mm;
+    }
+
+    .avoid-break {
+      page-break-inside: avoid;
+    }
+
+    .page-break {
+      page-break-before: always;
+    }
+
+    .screenshot {
+      margin: 0 0 7mm;
+      page-break-inside: avoid;
+    }
+
+    .screenshot img {
+      display: block;
+      width: auto;
+      max-width: 100%;
+      max-height: 225mm;
+      margin: 0 auto;
+      border: 1px solid #cbd5e1;
+      border-radius: 3mm;
+      box-shadow: 0 2mm 5mm rgba(15, 23, 42, 0.08);
+    }
+
+    .screenshot figcaption {
+      margin-top: 2mm;
+      font-size: 8.6pt;
+      color: #475569;
+      font-weight: 600;
+    }
+
+    .screenshot figcaption strong {
+      color: #0f172a;
+    }
+
+    .mobile-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4mm;
+      align-items: start;
+    }
+
+    .mobile-grid .screenshot {
+      margin-bottom: 0;
+    }
+
+    .mobile-grid .screenshot img {
+      width: 100%;
+      max-height: none;
+    }
+
+    .signature {
+      margin-top: 14mm;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14mm;
+    }
+
+    .signature-line {
+      border-top: 1px solid #0f172a;
+      padding-top: 2mm;
+      font-size: 9.5pt;
+    }
+
+    .footer-note {
+      margin-top: 6mm;
+      padding-top: 3mm;
+      border-top: 1px solid #e2e8f0;
+      color: #64748b;
+      font-size: 8pt;
+    }
+
+    .code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 8.8pt;
+      background: #f1f5f9;
+      padding: 0.5mm 1.2mm;
+      border-radius: 1mm;
+    }
+
+    .page-break {
+      page-break-before: always;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- COVER -->
+  <section class="cover">
+    <div>
+      <div class="cover-top">
+        <div class="cover-kicker">IT342 — Systems Integration and Architecture 1</div>
+        <h1 class="cover-title">Project Development 3</h1>
+        <div class="cover-subtitle">Implementation / Completion Report</div>
+        <div class="cover-meta">
+          <div>
+            <strong>System Name</strong>
+            InternLog: A Smart OJT Journal and Hours Tracking System
+          </div>
+          <div>
+            <strong>Student</strong>
+            Lariosa, Vinzent Emmanuel M.
+          </div>
+          <div>
+            <strong>Section</strong>
+            IT342 — G01
+          </div>
+          <div>
+            <strong>Increment</strong>
+            Project Development 3 — Core Feature (Vertical Slice)
+          </div>
+          <div>
+            <strong>GitHub Repository</strong>
+            https://github.com/Pochyy/InternLog
+          </div>
+          <div>
+            <strong>Date Submitted</strong>
+            12/02/2026
+          </div>
+        </div>
+      </div>
+
+      <div class="cover-bottom">
+        <div class="callout">
+          <strong>Core feature for this increment:</strong> Daily Hours Tracking, Smart Daily Journal,
+          and Gemini-Assisted Journal Polish.
+        </div>
+
+        <h3 style="margin-top: 4mm;">Contents</h3>
+        <div class="toc">
+          <div><span>1</span> Project Overview</div>
+          <div><span>2</span> Features Implemented in This Increment</div>
+          <div><span>2.1</span> Standard Features</div>
+          <div><span>2.2</span> Core Feature and Evidence</div>
+          <div><span>3</span> Remaining Tasks</div>
+          <div><span>4</span> Outstanding Issues</div>
+          <div><span>5</span> Test Accounts</div>
+          <div><span>6</span> Declaration</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      Prepared for IT342 — Systems Integration and Architecture 1. This report reflects the implementation,
+      verification evidence, and known limitations of InternLog Increment 3.
+    </div>
+  </section>
+
+  <!-- SECTION 1 -->
+  <section>
+    <h2>1. Project Overview</h2>
+
+    <p>
+      InternLog is a web-based OJT, practicum, and internship management system for enrolled college
+      students. It replaces unreliable paper logbooks and fragmented notes with one workspace for daily
+      timekeeping, automatic rendered-hours computation, dynamic completion forecasting, daily journal
+      writing, and AI-assisted formal writing.
+    </p>
+
+    <p>
+      The system is scoped to a single primary role, the <strong>Registered OJT Student</strong>, consistent
+      with the approved SRS. Increment 3 builds on the completed Increment 1 authentication and dashboard
+      foundation and the Increment 2 profile and credential workflows.
+    </p>
+
+    <div class="callout">
+      <h4 style="margin-top: 0;">Core feature for this increment</h4>
+      <p style="margin-bottom: 0;">
+        Daily Hours Tracking, Smart Daily Journal, and Gemini-Assisted Journal Polish.
+      </p>
+    </div>
+
+    <h3>Justification</h3>
+    <p>
+      The primary problem described in the SRS is that students cannot reliably track rendered hours or
+      maintain timely, formal daily journals. This increment delivers the complete daily workflow that
+      addresses that problem: the student clocks in and out, the system computes and forecasts progress,
+      the student records what happened, and AI helps transform rough notes into a formal entry while the
+      student remains the final reviewer before anything is saved.
+    </p>
+
+    <h3>Scope of This Increment</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 25%;">Area</th>
+          <th style="width: 45%;">Delivered</th>
+          <th style="width: 30%;">SRS Requirements</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Daily Time Tracking</td>
+          <td>Time In/Out, chronological validation, break deduction, duplicate prevention, edit/delete, stale-session handling, history filters.</td>
+          <td>FR-2.1, FR-2.2, FR-2.3</td>
+        </tr>
+        <tr>
+          <td>Hours and Progress</td>
+          <td>Rendered/remaining/percentage metrics from completed logs and an actual-average completion forecast.</td>
+          <td>FR-2.4, FR-2.5</td>
+        </tr>
+        <tr>
+          <td>Daily Journal</td>
+          <td>Create, read, update, delete, keyword search, date-range filtering, one entry per date, row-level isolation.</td>
+          <td>FR-3.1, FR-3.2, FR-3.5</td>
+        </tr>
+        <tr>
+          <td>AI Journal Polish</td>
+          <td>Gemini draft endpoint, editable draft, mandatory human review, AI-assisted badge, graceful failure states.</td>
+          <td>FR-3.3, FR-3.4</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- SECTION 2.1 -->
+  <section>
+    <h2>2. Features Implemented in This Increment</h2>
+
+    <h3>2.1 Standard Features (from Project Development 1 and 2)</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 26%;">Feature</th>
+          <th style="width: 12%;">Status</th>
+          <th style="width: 62%;">Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Account Registration</td>
+          <td><span class="status complete">Complete</span></td>
+          <td>Required fields, email validation, password length, confirmation match, duplicate email prevention, 10-round bcrypt hashing, and automatic student role assignment.</td>
+        </tr>
+        <tr>
+          <td>Login / Logout</td>
+          <td><span class="status complete">Complete</span></td>
+          <td>Credential verification, signed JWT sessions, logout revocation through the <span class="code">revoked_tokens</span> table, and route protection.</td>
+        </tr>
+        <tr>
+          <td>Role-Based User Dashboard</td>
+          <td><span class="status complete">Complete</span></td>
+          <td>Student-only dashboard with live rendered hours, remaining hours, completion percentage, actual-average forecast, OJT placement summary, and today's attendance card.</td>
+        </tr>
+        <tr>
+          <td>User Profile (view and edit)</td>
+          <td><span class="status complete">Complete</span></td>
+          <td>Full Name, Email, Student ID, Contact Number, Academic Program, and Avatar URL with client/server validation and strict row-level ownership checks.</td>
+        </tr>
+        <tr>
+          <td>Password Recovery and Change</td>
+          <td><span class="status complete">Complete</span></td>
+          <td>Forgot/reset password with SHA-256 hashed, 15-minute, single-use tokens; authenticated change password with current-password verification and JWT rotation.</td>
+        </tr>
+        <tr>
+          <td>OJT Placement Setup</td>
+          <td><span class="status complete">Complete</span></td>
+          <td>Host company, required hours, start date, and working-day schedule with server-side date and day-name validation.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>2.2 Core Feature: Daily Hours Tracking, Smart Journal, and AI Polish</h3>
+
+    <p>
+      The core feature is a complete daily workflow. A student records time in and time out, the system
+      validates the shift and computes rendered minutes, and the dashboard immediately reflects the new
+      totals and forecast. The student then writes a daily journal, optionally requests a Gemini-generated
+      draft, edits that draft, and explicitly saves it. The AI never writes directly to the database.
+    </p>
+
+    <h4>User Roles and Access</h4>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 27%;">Role</th>
+          <th style="width: 73%;">What this role can do in the feature</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Registered OJT Student (<span class="code">student</span>)</td>
+          <td>Create, read, update, and delete own time logs and journals; view own metrics and forecast; request AI drafts for own journal content; save AI-assisted entries only after review. Cross-user access is blocked.</td>
+        </tr>
+        <tr>
+          <td>Unauthenticated Visitor</td>
+          <td>Register, log in, and use the password recovery flow. No access to time logs, journals, metrics, or AI polishing.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h4>End-to-End User Flow</h4>
+    <ol>
+      <li>The student signs in and configures the OJT placement if it is not yet set up.</li>
+      <li>The student opens <strong>Time Logs</strong>, selects the training date, enters Time In and break minutes, and clicks <strong>Time In</strong>.</li>
+      <li>At the end of the shift, the student enters Time Out and clicks <strong>Time Out</strong>. The server validates the chronology, deducts the break, and computes net rendered minutes.</li>
+      <li>The dashboard and summary cards update with rendered hours, remaining hours, completion percentage, and a recalculated forecast.</li>
+      <li>The student opens <strong>Journal</strong>, creates a daily entry, and records raw notes, skills learned, and challenges encountered.</li>
+      <li>The student clicks <strong>Enhance with AI</strong>. The server calls Gemini and returns a draft; the draft appears in an editable textarea with a visible review warning.</li>
+      <li>The student edits the draft and clicks <strong>Save Journal Entry</strong>. Only then is the entry persisted, with an AI-assisted badge.</li>
+      <li>The student can search by keyword, filter by date range, edit, or delete own journal entries.</li>
+    </ol>
+  </section>
+
+  <!-- SECTION 2.2 CONTINUED -->
+  <section>
+    <h3>CRUD Operations</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 20%;">Operation</th>
+          <th style="width: 13%;">Implemented?</th>
+          <th style="width: 37%;">Where in the UI</th>
+          <th style="width: 30%;">Who can do it</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Create</td>
+          <td>Yes</td>
+          <td>Time Logs: <strong>Time In</strong>; Journal: <strong>New Journal Entry</strong></td>
+          <td>Authenticated student, own records only</td>
+        </tr>
+        <tr>
+          <td>Read</td>
+          <td>Yes</td>
+          <td>Time Logs history and summary; Journal list and search</td>
+          <td>Authenticated student, own records only</td>
+        </tr>
+        <tr>
+          <td>Update</td>
+          <td>Yes</td>
+          <td>Time Logs: Edit modal / Time Out; Journal: Edit Journal Entry</td>
+          <td>Authenticated student, own records only</td>
+        </tr>
+        <tr>
+          <td>Delete</td>
+          <td>Yes</td>
+          <td>Time Logs and Journal delete actions with confirmation</td>
+          <td>Authenticated student, own records only</td>
+        </tr>
+        <tr>
+          <td>AI Draft Generation</td>
+          <td>Yes (not persisted)</td>
+          <td>Journal editor: <strong>Enhance with AI</strong></td>
+          <td>Authenticated student, own draft only</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Database Models</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 22%;">Model / Table</th>
+          <th style="width: 48%;">Key Fields</th>
+          <th style="width: 30%;">Relationships</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="code">daily_time_logs</span></td>
+          <td>log_id (PK), user_id (FK), log_date, time_in, time_out, break_minutes, rendered_minutes, status, created_at, updated_at</td>
+          <td>Many time logs to one user; unique <span class="code">(user_id, log_date)</span></td>
+        </tr>
+        <tr>
+          <td><span class="code">journal_entries</span></td>
+          <td>journal_id (PK), user_id (FK), entry_date, raw_notes, polished_content, skills_learned, challenges_encountered, ai_assisted, created_at, updated_at</td>
+          <td>Many journal entries to one user; unique <span class="code">(user_id, entry_date)</span></td>
+        </tr>
+        <tr>
+          <td><span class="code">ojt_profiles</span></td>
+          <td>profile_id (PK), user_id (FK, unique), company_name, required_hours, rendered_hours cache, start_date, working_days, estimated_completion_date</td>
+          <td>One OJT profile to one user</td>
+        </tr>
+        <tr>
+          <td><span class="code">users</span></td>
+          <td>user_id (PK), email (unique), full_name, password_hash, role, student_id_number, contact_number, academic_program, timestamps</td>
+          <td>Parent of profiles, logs, journals, and password reset tokens</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Key Files</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 22%;">Layer</th>
+          <th style="width: 78%;">File path(s)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Database and schema</td>
+          <td><span class="code">backend/src/config/db.js</span> — tables, indexes, test DB path, idempotent demo seed</td>
+        </tr>
+        <tr>
+          <td>Controllers</td>
+          <td><span class="code">backend/src/controllers/logController.js</span>, <span class="code">journalController.js</span>, <span class="code">profileController.js</span>, <span class="code">authController.js</span>, <span class="code">userController.js</span></td>
+        </tr>
+        <tr>
+          <td>Services</td>
+          <td><span class="code">backend/src/services/metricsService.js</span>, <span class="code">geminiService.js</span></td>
+        </tr>
+        <tr>
+          <td>Routes and server</td>
+          <td><span class="code">backend/src/routes/logRoutes.js</span>, <span class="code">journalRoutes.js</span>, <span class="code">server.js</span></td>
+        </tr>
+        <tr>
+          <td>Frontend</td>
+          <td><span class="code">frontend/src/pages/TimeLogs.jsx</span>, <span class="code">Journals.jsx</span>, <span class="code">StudentDashboard.jsx</span>, <span class="code">App.jsx</span>, <span class="code">Navbar.jsx</span>, <span class="code">index.css</span></td>
+        </tr>
+        <tr>
+          <td>Tests</td>
+          <td><span class="code">backend/tests/dateTime.test.js</span>, <span class="code">increment3.test.js</span>, <span class="code">regression.test.js</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- SECTION 2.2 RULES AND EVIDENCE -->
+  <section>
+    <h3>Validation and Business Rules</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 42%;">Rule</th>
+          <th style="width: 58%;">How it is enforced</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>OJT profile must exist before logging time</td>
+          <td>API returns <span class="code">400</span> with a setup-required message; the UI shows a setup banner and disables the clock.</td>
+        </tr>
+        <tr>
+          <td>One time log per student per calendar date</td>
+          <td>Database <span class="code">UNIQUE (user_id, log_date)</span> plus API <span class="code">409 Conflict</span> and an edit-existing message.</td>
+        </tr>
+        <tr>
+          <td>One active in-progress session across all dates</td>
+          <td>Time In checks for any <span class="code">in_progress</span> log; the UI exposes a stale-session warning and a complete-session action.</td>
+        </tr>
+        <tr>
+          <td>Time Out must be later than Time In</td>
+          <td>Server compares minute values; invalid chronology returns <span class="code">400</span>.</td>
+        </tr>
+        <tr>
+          <td>Break deduction and net rendered hours</td>
+          <td>Server computes <span class="code">(time_out - time_in) - break_minutes</span>; net must be greater than zero; a shift may not exceed 16 hours.</td>
+        </tr>
+        <tr>
+          <td>Future dates and pre-start dates</td>
+          <td>Server compares against the Asia/Manila date and the OJT <span class="code">start_date</span>.</td>
+        </tr>
+        <tr>
+          <td>One journal entry per student per date</td>
+          <td>Database <span class="code">UNIQUE (user_id, entry_date)</span> plus API <span class="code">409 Conflict</span>; date changes are also checked.</td>
+        </tr>
+        <tr>
+          <td>Journal text limits</td>
+          <td>Raw notes 10–10,000 characters; polished content up to 15,000; skills and challenges up to 3,000 each.</td>
+        </tr>
+        <tr>
+          <td>Row-level isolation</td>
+          <td>Every query is scoped by <span class="code">user_id = req.user.user_id</span>; cross-user records return <span class="code">403</span> or <span class="code">404</span>.</td>
+        </tr>
+        <tr>
+          <td>Human-in-the-loop AI</td>
+          <td><span class="code">POST /api/journals/ai-polish</span> returns a draft and persists nothing; only <span class="code">POST /api/journals</span> or <span class="code">PUT /api/journals/:id</span> saves content.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Verification Summary</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 28%;">Check</th>
+          <th style="width: 72%;">Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Backend test suite</td>
+          <td><strong>44 tests passing, 0 failures.</strong> Includes date/time utilities, time-log integration, journal CRUD/search, AI endpoint states, seed consistency, authorization, and Increment 1/2 regression. The frontend timezone helper also has 3 passing tests.</td>
+        </tr>
+        <tr>
+          <td>Frontend production build</td>
+          <td>Vite production build completed successfully.</td>
+        </tr>
+        <tr>
+          <td>Browser workflows</td>
+          <td>Login, dashboard, OJT setup save, time in/out, edit/delete, duplicate-date error, invalid time-out error, journal CRUD, keyword search, date filter, AI draft review, saved AI-assisted entry, profile regression, change password, and forgot/reset password.</td>
+        </tr>
+        <tr>
+          <td>Responsive verification</td>
+          <td>360 px and desktop widths checked with no horizontal page overflow; data tables scroll inside their own containers.</td>
+        </tr>
+        <tr>
+          <td>AI failure handling</td>
+          <td>Missing key returns <span class="code">503</span>; upstream failure returns <span class="code">502</span>; the manual editor remains usable.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout amber">
+      <strong>AI verification note:</strong> The Gemini REST integration is implemented against the real
+      Google Gemini endpoint and is covered by automated tests for missing-key, upstream-failure, and
+      success-response handling. The screenshots show the AI review flow using a Gemini-compatible local
+      mock because no live API key is committed to the repository. To enable live AI, set
+      <span class="code">GEMINI_API_KEY</span> in <span class="code">backend/.env</span>.
+    </div>
+
+    <h3>Branches and Pull Requests</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 30%;">Branch</th>
+          <th style="width: 16%;">Target Branch</th>
+          <th style="width: 54%;">Pull Request / Contents</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="code">feature/increment3-time-logs</span></td>
+          <td><span class="code">Increment-3</span></td>
+          <td><a href="https://github.com/Pochyy/InternLog/pull/1">PR #1</a> — time log schema, time in/out, validation, history, edit/delete, and Time Logs UI.</td>
+        </tr>
+        <tr>
+          <td><span class="code">feature/increment3-hours-progress</span></td>
+          <td><span class="code">Increment-3</span></td>
+          <td><a href="https://github.com/Pochyy/InternLog/pull/2">PR #2</a> — live metrics, actual-average forecast, dashboard integration, and profile/auth synchronization.</td>
+        </tr>
+        <tr>
+          <td><span class="code">feature/increment3-journals</span></td>
+          <td><span class="code">Increment-3</span></td>
+          <td><a href="https://github.com/Pochyy/InternLog/pull/3">PR #3</a> — journal CRUD, keyword/date search, row-level isolation, and Journal UI.</td>
+        </tr>
+        <tr>
+          <td><span class="code">feature/increment3-ai-polish</span></td>
+          <td><span class="code">Increment-3</span></td>
+          <td><a href="https://github.com/Pochyy/InternLog/pull/4">PR #4</a> — Gemini service, AI draft endpoint, human-in-the-loop editor, and graceful failure states.</td>
+        </tr>
+        <tr>
+          <td><span class="code">docs/increment3-completion-report</span></td>
+          <td><span class="code">Increment-3</span> (docs PR open)</td>
+          <td><a href="https://github.com/Pochyy/InternLog/pull/5">PR #5</a> — regression tests, screenshots, documentation, and this completion report.</td>
+        </tr>
+        <tr>
+          <td><span class="code">Increment-3</span></td>
+          <td><span class="code">main</span> (release PR open)</td>
+          <td><a href="https://github.com/Pochyy/InternLog/pull/6">PR #6</a> — final Increment 3 release.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- SCREENSHOTS 1 -->
+  <section>
+    <h2>Screenshots</h2>
+
+    <figure class="screenshot">
+      <img src="screenshots/increment3/02-dashboard-top.png" alt="Student dashboard with live OJT metrics" />
+      <figcaption><strong>Screenshot 1 — Student Dashboard.</strong> Live rendered hours, remaining hours, completion percentage, actual-average forecast, and today's attendance card.</figcaption>
+    </figure>
+
+    <figure class="screenshot">
+      <img src="screenshots/increment3/03-time-logs.png" alt="Time Logs workspace with summary and attendance history" />
+      <figcaption><strong>Screenshot 2 — Time Logs Workspace.</strong> Summary cards, today's completed shift, quick guide, and filterable attendance history.</figcaption>
+    </figure>
+  </section>
+
+  <!-- SCREENSHOTS 2 -->
+  <section>
+    <figure class="screenshot">
+      <img src="screenshots/increment3/08-duplicate-date-error.png" alt="Duplicate date validation error" />
+      <figcaption><strong>Screenshot 3 — Duplicate-Date Validation.</strong> The API rejects a second log for the same date with a clear edit-existing message.</figcaption>
+    </figure>
+
+    <figure class="screenshot">
+      <img src="screenshots/increment3/04-journals.png" alt="Journal workspace with entries" />
+      <figcaption><strong>Screenshot 4 — Journal Workspace.</strong> Keyword search, date filters, journal cards, skills, challenges, and AI-assisted badges.</figcaption>
+    </figure>
+  </section>
+
+  <!-- SCREENSHOTS 3 -->
+  <section>
+    <figure class="screenshot">
+      <img src="screenshots/increment3/06-ai-draft-review.png" alt="AI draft in an editable textarea with a human-review warning" />
+      <figcaption><strong>Screenshot 5 — AI Draft Review.</strong> The draft is editable, visibly labelled for review, and nothing is saved until the student clicks Save Journal Entry.</figcaption>
+    </figure>
+
+    <figure class="screenshot" style="width: 72%;">
+      <img src="screenshots/increment3/05-journal-saved-ai.png" alt="Saved AI-assisted journal card" />
+      <figcaption><strong>Screenshot 6 — Saved AI-Assisted Entry.</strong> After explicit save, the journal list shows the AI Assisted badge.</figcaption>
+    </figure>
+  </section>
+
+  <!-- SCREENSHOTS 4 + MOBILE -->
+  <section>
+    <figure class="screenshot">
+      <img src="screenshots/increment3/07-profile.png" alt="Student profile regression" />
+      <figcaption><strong>Screenshot 7 — Student Profile Regression.</strong> Increment 2 profile management remains operational alongside the new workspaces.</figcaption>
+    </figure>
+
+    <h3>Responsive Verification at 360 px</h3>
+    <div class="mobile-grid">
+      <figure class="screenshot">
+        <img src="screenshots/increment3/dashboard-360-top.png" alt="Dashboard at 360px" />
+        <figcaption><strong>Dashboard</strong><br />No horizontal page overflow.</figcaption>
+      </figure>
+      <figure class="screenshot">
+        <img src="screenshots/increment3/time-logs-360-top.png" alt="Time Logs at 360px" />
+        <figcaption><strong>Time Logs</strong><br />Summary, clock, and filters stack cleanly.</figcaption>
+      </figure>
+      <figure class="screenshot">
+        <img src="screenshots/increment3/journals-360-top.png" alt="Journals at 360px" />
+        <figcaption><strong>Journals</strong><br />Search, filters, and cards remain usable.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- SECTION 3-6 -->
+  <section class="page-break">
+    <h2>3. Remaining Tasks</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 5%;">No.</th>
+          <th style="width: 33%;">Task</th>
+          <th style="width: 42%;">Description</th>
+          <th style="width: 10%;">Priority</th>
+          <th style="width: 10%;">Target</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td>Weekly Report Compilation</td>
+          <td>Aggregate daily logs and journals by training week, compute weekly hours, and generate a Gemini executive summary that the student can review and edit.</td>
+          <td>High</td>
+          <td>PD 4</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>Printable PDF Export</td>
+          <td>Generate a standardized school-ready weekly PDF with student metadata, company information, daily logs, and the weekly summary.</td>
+          <td>High</td>
+          <td>PD 4</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td>Brevo Email Reminders</td>
+          <td>Evening unlogged-day reminders and end-of-week pending-report reminders with duplicate-alert protection.</td>
+          <td>Medium</td>
+          <td>PD 4</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td>Session Revocation Hardening</td>
+          <td>Add a token-version claim so password changes and resets invalidate every active session, not only the current token.</td>
+          <td>Medium</td>
+          <td>PD 4</td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td>Google OAuth 2.0</td>
+          <td>Add optional Google sign-in while preserving the existing credential flow for local testing.</td>
+          <td>Low</td>
+          <td>Final</td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td>Companion Android Client</td>
+          <td>Connect the Android client to the same REST API for authentication, time tracking, journals, and dashboard visualization.</td>
+          <td>Low</td>
+          <td>Final</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>4. Outstanding Issues</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 10%;">Issue ID</th>
+          <th style="width: 30%;">Description</th>
+          <th style="width: 30%;">Steps to Reproduce</th>
+          <th style="width: 10%;">Severity</th>
+          <th style="width: 20%;">Status / Workaround</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>ISS-01</td>
+          <td>Live Gemini verification requires a Google AI Studio key.</td>
+          <td>Leave <span class="code">GEMINI_API_KEY</span> empty and click Enhance with AI.</td>
+          <td><span class="status minor">Minor</span></td>
+          <td>Open / configuration. Add the key to <span class="code">backend/.env</span>; manual journal writing still works without it.</td>
+        </tr>
+        <tr>
+          <td>ISS-02</td>
+          <td>Password reset/change revokes the current JWT but not every other active session.</td>
+          <td>Sign in on two devices, change the password on one, and use the other token.</td>
+          <td><span class="status major">Major</span></td>
+          <td>Open. Planned <span class="code">token_version</span> hardening in PD 4.</td>
+        </tr>
+        <tr>
+          <td>ISS-03</td>
+          <td>The approved SRS describes Google OAuth, PostgreSQL/MySQL, and a companion Android client; the current academic implementation uses email/password, SQLite, and a responsive web client.</td>
+          <td>Compare the current stack with SRS Sections 2.3, 4.2, and 1.5.</td>
+          <td><span class="status minor">Minor</span></td>
+          <td>Open / known scope deviation. OAuth and Android remain in the final-release roadmap.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>5. Test Accounts</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 30%;">Role</th>
+          <th style="width: 40%;">Username / Email</th>
+          <th style="width: 30%;">Password</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Registered OJT Student (<span class="code">student</span>)</td>
+          <td><span class="code">student.demo@internlog.edu.ph</span></td>
+          <td><span class="code">InternLog2026!</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="small muted">
+      The demo student is seeded idempotently by <span class="code">backend/src/config/db.js</span> when a
+      fresh database is initialized. It includes 15 completed demo time logs totaling 120 hours and three
+      demo journal entries.
+    </p>
+
+    <h2>6. Declaration</h2>
+    <p>
+      I declare that the work described in this report is my own, that it is accurately reflected in my
+      GitHub repository, and that all remaining tasks and known issues are disclosed above.
+    </p>
+
+    <div class="signature">
+      <div class="signature-line">
+        <strong>Vinzent Emmanuel M. Lariosa</strong><br />
+        Student Name
+      </div>
+      <div class="signature-line">
+        <strong>12/02/2026</strong><br />
+        Date
+      </div>
+    </div>
+
+    <div class="footer-note">
+      InternLog — Project Development 3 Completion Report. Repository: https://github.com/Pochyy/InternLog.
+      Report path: docs/Increment-3-Completion-Report.pdf.
+    </div>
+  </section>
+
+</body>
+</html>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { apiRequest } from '../api';
+import { getDateInTimeZone } from '../time';
 
 const ALL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -7,7 +8,7 @@ export default function OjtSetupModal({ existingProfile, onClose, onSaved }) {
   const [companyName, setCompanyName] = useState(existingProfile?.company_name || '');
   const [requiredHours, setRequiredHours] = useState(existingProfile?.required_hours || 486);
   const [startDate, setStartDate] = useState(
-    existingProfile?.start_date || new Date().toISOString().split('T')[0]
+    existingProfile?.start_date || getDateInTimeZone()
   );
   const [selectedDays, setSelectedDays] = useState(
     existingProfile?.working_days
