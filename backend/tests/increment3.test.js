@@ -222,3 +222,115 @@ test('cross-user time-out is blocked', async () => {
     .send({ time_out: '17:00' });
   assert.equal(res.status, 404);
 });
+
+test('list logs supports date filtering and summary totals', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  const a = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  await request(app)
+    .put(`/api/logs/${a.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '17:00' });
+
+  const res = await request(app)
+    .get('/api/logs?from=2026-12-01&to=2026-12-01')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.logs.length, 1);
+  assert.equal(res.body.data.summary.rendered_hours, 8);
+});
+
+test('editing a completed log recomputes hours', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  const created = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  await request(app)
+    .put(`/api/logs/${created.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '17:00' });
+  const res = await request(app)
+    .put(`/api/logs/${created.body.data.log.log_id}`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '18:00', break_minutes: 60 });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.log.hours_rendered, 9);
+});
+
+test('deleting a log recomputes the profile cache', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  const created = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  await request(app)
+    .put(`/api/logs/${created.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '17:00' });
+  const res = await request(app)
+    .delete(`/api/logs/${created.body.data.log.log_id}`)
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.metrics.rendered_hours, 0);
+});
+
+test('cross-user log reads and writes return 404', async () => {
+  const owner = await registerStudent();
+  const other = await registerStudent();
+  await configureProfile(owner);
+  await configureProfile(other);
+  const created = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${owner}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+
+  const list = await request(app)
+    .get('/api/logs')
+    .set('Authorization', `Bearer ${other}`);
+  assert.equal(list.body.data.logs.length, 0);
+
+  const update = await request(app)
+    .put(`/api/logs/${created.body.data.log.log_id}`)
+    .set('Authorization', `Bearer ${other}`)
+    .send({ time_out: '17:00' });
+  assert.equal(update.status, 404);
+
+  const remove = await request(app)
+    .delete(`/api/logs/${created.body.data.log.log_id}`)
+    .set('Authorization', `Bearer ${other}`);
+  assert.equal(remove.status, 404);
+});
+
+test('a stale in-progress log can be completed from history and unblocks a new time-in', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  const stale = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+
+  const blocked = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-02', time_in: '08:00', break_minutes: 60 });
+  assert.equal(blocked.status, 409);
+
+  const completed = await request(app)
+    .put(`/api/logs/${stale.body.data.log.log_id}`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '17:00' });
+  assert.equal(completed.status, 200);
+  assert.equal(completed.body.data.log.status, 'completed');
+
+  const next = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-02', time_in: '08:00', break_minutes: 60 });
+  assert.equal(next.status, 201);
+});
