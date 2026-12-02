@@ -1,5 +1,74 @@
 const { queryOne, execute } = require('../config/db');
-const { minutesToHours } = require('../utils/dateTime');
+const {
+  minutesToHours,
+  getDateInTimeZone,
+  addDays,
+  getDayName
+} = require('../utils/dateTime');
+
+const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Manila';
+
+function normalizeWorkingDays(workingDays) {
+  if (Array.isArray(workingDays)) {
+    return workingDays.map((day) => String(day).trim()).filter(Boolean);
+  }
+
+  return String(workingDays || '')
+    .split(',')
+    .map((day) => day.trim())
+    .filter(Boolean);
+}
+
+function isWorkingDay(dateString, workingDays) {
+  return workingDays.includes(getDayName(dateString));
+}
+
+/**
+ * Forecasts the completion date from remaining hours, the student's actual
+ * average daily output, and the configured working-day schedule.
+ */
+function computeEstimatedCompletionDate({
+  startDate,
+  requiredHours,
+  renderedHours,
+  averageDailyHours,
+  workingDays,
+  today
+}) {
+  const currentDate = today || getDateInTimeZone(new Date(), APP_TIMEZONE);
+  const remaining = Number(requiredHours) - Number(renderedHours);
+
+  if (!Number.isFinite(remaining) || remaining <= 0) {
+    return currentDate;
+  }
+
+  const activeDays = normalizeWorkingDays(workingDays);
+  if (activeDays.length === 0) {
+    return null;
+  }
+
+  const parsedAverage = Number(averageDailyHours);
+  const dailyHours =
+    Number.isFinite(parsedAverage) && parsedAverage > 0 ? Math.min(parsedAverage, 24) : 8;
+
+  let cursor = startDate && startDate > currentDate ? startDate : currentDate;
+  let remainingHours = remaining;
+  let safetyCounter = 0;
+
+  while (remainingHours > 0 && safetyCounter < 1500) {
+    if (isWorkingDay(cursor, activeDays)) {
+      remainingHours -= dailyHours;
+      if (remainingHours <= 0) {
+        return cursor;
+      }
+    }
+
+    cursor = addDays(cursor, 1);
+    safetyCounter++;
+  }
+
+  return null;
+}
 
 function getMetrics(userId) {
   const profile = queryOne('SELECT * FROM ojt_profiles WHERE user_id = ?', [userId]);
@@ -34,6 +103,18 @@ function getMetrics(userId) {
     requiredHours > 0
       ? Math.min(100, Number(((renderedHours / requiredHours) * 100).toFixed(1)))
       : 0;
+  const averageDailyHours =
+    completedDays > 0 ? Number((renderedHours / completedDays).toFixed(2)) : 8;
+  const workingDays = normalizeWorkingDays(profile.working_days);
+  const today = getDateInTimeZone(new Date(), APP_TIMEZONE);
+  const estimatedCompletionDate = computeEstimatedCompletionDate({
+    startDate: profile.start_date,
+    requiredHours,
+    renderedHours,
+    averageDailyHours,
+    workingDays,
+    today
+  });
 
   return {
     profile_configured: true,
@@ -41,9 +122,9 @@ function getMetrics(userId) {
     rendered_hours: renderedHours,
     remaining_hours: remainingHours,
     completion_percentage: completionPercentage,
-    estimated_completion_date: profile.estimated_completion_date || null,
+    estimated_completion_date: estimatedCompletionDate,
     completed_days: completedDays,
-    average_daily_hours: completedDays > 0 ? Number((renderedHours / completedDays).toFixed(2)) : 0
+    average_daily_hours: averageDailyHours
   };
 }
 
@@ -65,6 +146,7 @@ function recalculateProfileCache(userId) {
 }
 
 module.exports = {
+  computeEstimatedCompletionDate,
   getMetrics,
   recalculateProfileCache
 };

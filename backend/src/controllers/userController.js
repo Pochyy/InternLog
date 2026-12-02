@@ -1,4 +1,5 @@
 const { queryOne, execute } = require('../config/db');
+const { getMetrics } = require('../services/metricsService');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STUDENT_ID_REGEX = /^[A-Za-z0-9-]{4,30}$/;
@@ -38,12 +39,20 @@ function getUserProfile(req, res) {
     }
 
     const ojtProfile = queryOne('SELECT * FROM ojt_profiles WHERE user_id = ?', [authUserId]);
+    const metrics = getMetrics(authUserId);
+    const liveProfile = ojtProfile
+      ? {
+          ...ojtProfile,
+          rendered_hours: metrics.rendered_hours,
+          estimated_completion_date: metrics.estimated_completion_date
+        }
+      : null;
 
     return res.status(200).json({
       success: true,
       data: {
         user,
-        ojt_profile: ojtProfile || null
+        ojt_profile: liveProfile
       }
     });
   } catch (error) {

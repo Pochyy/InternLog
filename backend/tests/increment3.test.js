@@ -14,6 +14,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { app } = require('../src/server');
 const { initDB } = require('../src/config/db');
+const { computeEstimatedCompletionDate } = require('../src/services/metricsService');
 
 before(async () => {
   await initDB();
@@ -55,6 +56,18 @@ test('health endpoint reports an operational API', async () => {
   assert.equal(res.status, 200);
   assert.equal(res.body.success, true);
   assert.equal(res.body.status, 'operational');
+});
+
+test('forecast consumes actual average hours per working day', () => {
+  const result = computeEstimatedCompletionDate({
+    startDate: '2026-11-03',
+    requiredHours: 16,
+    renderedHours: 3,
+    averageDailyHours: 3,
+    workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+    today: '2026-12-02'
+  });
+  assert.equal(result, '2026-12-08');
 });
 
 test('time-in without an OJT profile is rejected', async () => {
@@ -333,4 +346,100 @@ test('a stale in-progress log can be completed from history and unblocks a new t
     .set('Authorization', `Bearer ${token}`)
     .send({ log_date: '2026-12-02', time_in: '08:00', break_minutes: 60 });
   assert.equal(next.status, 201);
+});
+
+test('forecast uses actual average daily hours', async () => {
+  const token = await registerStudent();
+  await configureProfile(token, { required_hours: 16, start_date: '2026-11-03' });
+  const created = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  await request(app)
+    .put(`/api/logs/${created.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '12:00' });
+
+  const res = await request(app)
+    .get('/api/logs/summary')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.average_daily_hours, 3);
+  assert.equal(res.body.data.remaining_hours, 13);
+  assert.ok(res.body.data.estimated_completion_date);
+});
+
+test('auth/me returns live rendered hours after a completed log', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  const created = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  await request(app)
+    .put(`/api/logs/${created.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '17:00' });
+
+  const me = await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(me.status, 200);
+  assert.equal(me.body.data.ojt_profile.rendered_hours, 8);
+
+  const userProfile = await request(app)
+    .get('/api/users/profile')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(userProfile.status, 200);
+  assert.equal(userProfile.body.data.ojt_profile.rendered_hours, 8);
+});
+
+test('profile rejects invalid start dates and working-day names', async () => {
+  const token = await registerStudent();
+  const badDate = await request(app)
+    .put('/api/profile')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      company_name: 'Test Company',
+      required_hours: 486,
+      start_date: '2026-02-30',
+      working_days: 'Monday,Tuesday'
+    });
+  assert.equal(badDate.status, 400);
+
+  const badDays = await request(app)
+    .put('/api/profile')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      company_name: 'Test Company',
+      required_hours: 486,
+      start_date: '2026-11-03',
+      working_days: 'Funday,Friday'
+    });
+  assert.equal(badDays.status, 400);
+});
+
+test('profile creation after logs recalculates the cache from logs', async () => {
+  const token = await registerStudent();
+  await configureProfile(token, { required_hours: 20 });
+  const created = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  await request(app)
+    .put(`/api/logs/${created.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '17:00' });
+
+  const profile = await request(app)
+    .put('/api/profile')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      company_name: 'Updated Company',
+      required_hours: 40,
+      start_date: '2026-11-03',
+      working_days: 'Monday,Tuesday,Wednesday,Thursday,Friday'
+    });
+  assert.equal(profile.status, 200);
+  assert.equal(profile.body.data.metrics.rendered_hours, 8);
 });

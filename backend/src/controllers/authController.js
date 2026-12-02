@@ -3,8 +3,19 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { queryOne, execute } = require('../config/db');
 const { JWT_SECRET } = require('../middleware/auth');
+const { getMetrics } = require('../services/metricsService');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function attachLiveMetrics(profile, userId) {
+  if (!profile) return null;
+  const metrics = getMetrics(userId);
+  return {
+    ...profile,
+    rendered_hours: metrics.rendered_hours,
+    estimated_completion_date: metrics.estimated_completion_date
+  };
+}
 
 /**
  * POST /api/auth/register
@@ -184,7 +195,7 @@ async function login(req, res) {
           updated_at: user.updated_at || user.created_at,
           last_login_at: now
         },
-        ojt_profile: ojtProfile || null
+        ojt_profile: attachLiveMetrics(ojtProfile, user.user_id)
       }
     });
   } catch (error) {
@@ -237,7 +248,7 @@ function getMe(req, res) {
       success: true,
       data: {
         user: req.user,
-        ojt_profile: ojtProfile || null
+        ojt_profile: attachLiveMetrics(ojtProfile, req.user.user_id)
       }
     });
   } catch (error) {
