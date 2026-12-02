@@ -443,3 +443,86 @@ test('profile creation after logs recalculates the cache from logs', async () =>
   assert.equal(profile.status, 200);
   assert.equal(profile.body.data.metrics.rendered_hours, 8);
 });
+
+test('journal routes require authentication', async () => {
+  const res = await request(app).get('/api/journals');
+  assert.equal(res.status, 401);
+});
+
+test('journal CRUD and duplicate-date protection work', async () => {
+  const token = await registerStudent();
+  const create = await request(app)
+    .post('/api/journals')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      entry_date: '2026-12-01',
+      raw_notes: 'Fixed a login bug and reviewed server logs.',
+      skills_learned: 'Debugging',
+      challenges_encountered: 'Intermittent sessions',
+      ai_assisted: true
+    });
+  assert.equal(create.status, 201);
+  assert.equal(create.body.data.journal.entry_date, '2026-12-01');
+  assert.equal(create.body.data.journal.ai_assisted, true);
+
+  const duplicate = await request(app)
+    .post('/api/journals')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      entry_date: '2026-12-01',
+      raw_notes: 'A second entry for the same date.'
+    });
+  assert.equal(duplicate.status, 409);
+
+  const update = await request(app)
+    .put(`/api/journals/${create.body.data.journal.journal_id}`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ polished_content: 'Polished entry text.' });
+  assert.equal(update.status, 200);
+  assert.equal(update.body.data.journal.polished_content, 'Polished entry text.');
+
+  const search = await request(app)
+    .get('/api/journals?q=Polished&from=2026-12-01&to=2026-12-01')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(search.status, 200);
+  assert.equal(search.body.data.journals.length, 1);
+
+  const remove = await request(app)
+    .delete(`/api/journals/${create.body.data.journal.journal_id}`)
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(remove.status, 200);
+});
+
+test('journal text limits and future dates are rejected', async () => {
+  const token = await registerStudent();
+  const short = await request(app)
+    .post('/api/journals')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ entry_date: '2026-12-01', raw_notes: 'short' });
+  assert.equal(short.status, 400);
+
+  const future = await request(app)
+    .post('/api/journals')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ entry_date: '2099-01-01', raw_notes: 'A valid length note for the future date.' });
+  assert.equal(future.status, 400);
+});
+
+test('cross-user journal access returns 404', async () => {
+  const owner = await registerStudent();
+  const other = await registerStudent();
+  const created = await request(app)
+    .post('/api/journals')
+    .set('Authorization', `Bearer ${owner}`)
+    .send({ entry_date: '2026-12-01', raw_notes: 'Owner notes for the day.' });
+
+  const read = await request(app)
+    .get(`/api/journals/${created.body.data.journal.journal_id}`)
+    .set('Authorization', `Bearer ${other}`);
+  assert.equal(read.status, 404);
+
+  const remove = await request(app)
+    .delete(`/api/journals/${created.body.data.journal.journal_id}`)
+    .set('Authorization', `Bearer ${other}`);
+  assert.equal(remove.status, 404);
+});
