@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { queryOne, queryAll, execute } = require('../config/db');
 const { getDateInTimeZone, isValidDateString } = require('../utils/dateTime');
 const { escapeLike } = require('../utils/validation');
+const { GeminiError, checkRateLimit, polishJournal } = require('../services/geminiService');
 
 const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Manila';
 
@@ -363,6 +364,99 @@ function updateJournal(req, res) {
   }
 }
 
+async function aiPolish(req, res) {
+  try {
+    const userId = req.user.user_id;
+    const body = req.body || {};
+    const rawNotes = typeof body.raw_notes === 'string' ? body.raw_notes.trim() : '';
+
+    if (rawNotes.length < 10 || rawNotes.length > 10000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Raw notes must be between 10 and 10,000 characters long.'
+      });
+    }
+
+    const skillsLearned =
+      body.skills_learned === undefined || body.skills_learned === null
+        ? ''
+        : String(body.skills_learned).trim();
+    const challengesEncountered =
+      body.challenges_encountered === undefined || body.challenges_encountered === null
+        ? ''
+        : String(body.challenges_encountered).trim();
+
+    if (skillsLearned.length > 3000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Skills learned must be 3,000 characters or fewer.'
+      });
+    }
+
+    if (challengesEncountered.length > 3000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Challenges encountered must be 3,000 characters or fewer.'
+      });
+    }
+
+    let entryDate = null;
+    if (body.entry_date !== undefined && body.entry_date !== null && body.entry_date !== '') {
+      if (!isValidDateString(body.entry_date)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Journal date must be a valid calendar date in YYYY-MM-DD format.'
+        });
+      }
+
+      const today = getDateInTimeZone(new Date(), APP_TIMEZONE);
+      if (body.entry_date > today) {
+        return res.status(400).json({
+          success: false,
+          message: 'Journal entries cannot be dated in the future.'
+        });
+      }
+
+      entryDate = body.entry_date;
+    }
+
+    checkRateLimit(userId);
+
+    const result = await polishJournal({
+      rawNotes,
+      skillsLearned,
+      challengesEncountered,
+      entryDate
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'AI draft generated. Review and edit it before saving.',
+      data: {
+        draft: result.draft,
+        model: result.model,
+        persisted: false
+      }
+    });
+  } catch (error) {
+    if (error instanceof GeminiError) {
+      if (error.retryAfterSeconds) {
+        res.set('Retry-After', String(error.retryAfterSeconds));
+      }
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    console.error('AI polish error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'An error occurred while generating the AI journal draft.'
+    });
+  }
+}
+
 function deleteJournal(req, res) {
   try {
     const userId = req.user.user_id;
@@ -405,5 +499,6 @@ module.exports = {
   getJournal,
   createJournal,
   updateJournal,
-  deleteJournal
+  deleteJournal,
+  aiPolish
 };
