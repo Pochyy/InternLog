@@ -191,18 +191,25 @@ test('time-out before time-in is rejected', async () => {
   assert.equal(res.status, 400);
 });
 
-test('duplicate date is rejected with 409', async () => {
+test('duplicate date is rejected with 409 after the first log is completed', async () => {
   const token = await registerStudent();
   await configureProfile(token);
-  await request(app)
+  const first = await request(app)
     .post('/api/logs/time-in')
     .set('Authorization', `Bearer ${token}`)
     .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  await request(app)
+    .put(`/api/logs/${first.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '17:00' });
+
   const res = await request(app)
     .post('/api/logs/time-in')
     .set('Authorization', `Bearer ${token}`)
     .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
   assert.equal(res.status, 409);
+  assert.match(res.body.message, /already exists/i);
+  assert.equal(res.body.data.existing_log.log_id, first.body.data.log.log_id);
 });
 
 test('a second active session is rejected, including on another date', async () => {

@@ -73,7 +73,7 @@
   * `feature/increment3-journals` → PR [#3](https://github.com/Pochyy/InternLog/pull/3)
   * `feature/increment3-ai-polish` → PR [#4](https://github.com/Pochyy/InternLog/pull/4)
   * `docs/increment3-completion-report` → final documentation/report branch
-  * Integration branch: `Increment-3`; final release merged into `main` and tagged `increment-3-submission`.
+  * Integration branch: `Increment-3`; release PR [#6](https://github.com/Pochyy/InternLog/pull/6) open. The `increment-3-submission` tag is created at final release.
 * **Backend changes:**
   * Added `daily_time_logs` and `journal_entries` tables with indexes and per-user/date uniqueness.
   * Added `logController` and `logRoutes`: time in, time out, history, edit, delete, summary, today, active-session rules, duplicate-date prevention, and server-side rendered minutes.
@@ -88,7 +88,7 @@
   * Updated `Navbar` and `App` routes for Time Logs and Journal.
   * Added responsive CSS for the new workspaces and a 360 px navigation/layout fix.
 * **Verification:**
-  * Backend suite: 43 tests passing.
+  * Backend suite: 44 tests passing. Frontend timezone helper: 3 tests passing.
   * Frontend production build: passing.
   * Browser verification: time in/out, edit/delete, duplicate-date error, invalid time-out error, journal CRUD/search/date filter, AI draft review (mock Gemini), saved AI-assisted entry, profile regression, and 360 px checks.
   * Screenshots: `docs/screenshots/increment3/`.
@@ -204,7 +204,7 @@ The AI endpoint and UI flow are implemented and covered by backend tests using a
 * Screenshots: `docs/screenshots/increment3/`
 * Report: `docs/Increment-3-Completion-Report.pdf`
 * Integration branch: `Increment-3`
-* Release tag: `increment-3-submission`
+* Release tag: `increment-3-submission` (created at final release)
 
 ---
 

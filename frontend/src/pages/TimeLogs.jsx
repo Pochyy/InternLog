@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../api';
+import { getDateInTimeZone, getTimeInTimeZone, getTimePartsInTimeZone } from '../time';
 
 const EMPTY_SUMMARY = {
   profile_configured: false,
@@ -13,20 +14,6 @@ const EMPTY_SUMMARY = {
   average_daily_hours: 0,
   active_session: null
 };
-
-function pad2(value) {
-  return String(value).padStart(2, '0');
-}
-
-function todayDate() {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-}
-
-function currentTime() {
-  const now = new Date();
-  return `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-}
 
 function formatDate(dateString) {
   if (!dateString) return '—';
@@ -48,14 +35,17 @@ function formatDay(dateString) {
 
 function formatElapsed(timeIn, now) {
   if (!timeIn) return '00:00:00';
-  const [hours, minutes] = timeIn.split(':').map(Number);
-  const start = new Date();
-  start.setHours(hours, minutes, 0, 0);
-  const diff = Math.max(0, now.getTime() - start.getTime());
-  const elapsedHours = Math.floor(diff / 3600000);
-  const elapsedMinutes = Math.floor((diff % 3600000) / 60000);
-  const elapsedSeconds = Math.floor((diff % 60000) / 1000);
-  return `${pad2(elapsedHours)}:${pad2(elapsedMinutes)}:${pad2(elapsedSeconds)}`;
+  const [startHours, startMinutes] = timeIn.split(':').map(Number);
+  const current = getTimePartsInTimeZone(now);
+  const startSeconds = startHours * 3600 + startMinutes * 60;
+  const currentSeconds = current.hours * 3600 + current.minutes * 60 + current.seconds;
+  const diff = Math.max(0, currentSeconds - startSeconds);
+  const elapsedHours = Math.floor(diff / 3600);
+  const elapsedMinutes = Math.floor((diff % 3600) / 60);
+  const elapsedSeconds = diff % 60;
+  return [elapsedHours, elapsedMinutes, elapsedSeconds]
+    .map((value) => String(value).padStart(2, '0'))
+    .join(':');
 }
 
 function StatusBadge({ status }) {
@@ -69,18 +59,18 @@ export default function TimeLogs() {
   const [logs, setLogs] = useState([]);
   const [summary, setSummary] = useState(EMPTY_SUMMARY);
   const [today, setToday] = useState({
-    date: todayDate(),
+    date: getDateInTimeZone(),
     log: null,
     active_session: null,
     profile_configured: false
   });
   const [filters, setFilters] = useState({ from: '', to: '' });
   const [timeInForm, setTimeInForm] = useState({
-    log_date: todayDate(),
-    time_in: currentTime(),
+    log_date: getDateInTimeZone(),
+    time_in: getTimeInTimeZone(),
     break_minutes: 60
   });
-  const [timeOutValue, setTimeOutValue] = useState(currentTime());
+  const [timeOutValue, setTimeOutValue] = useState(getTimeInTimeZone());
   const [now, setNow] = useState(new Date());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -187,7 +177,7 @@ export default function TimeLogs() {
         })
       });
       setSuccess(res.message || 'Time In recorded successfully.');
-      setTimeOutValue(currentTime());
+      setTimeOutValue(getTimeInTimeZone());
       await loadData(filters);
     } catch (err) {
       if (err.status === 409) {
@@ -619,7 +609,9 @@ export default function TimeLogs() {
                   <button
                     type="button"
                     className="btn btn-ghost"
-                    onClick={() => setTimeInForm((prev) => ({ ...prev, time_in: currentTime() }))}
+                    onClick={() =>
+                      setTimeInForm((prev) => ({ ...prev, time_in: getTimeInTimeZone() }))
+                    }
                   >
                     Use Current Time
                   </button>
