@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 process.env.DB_PATH = path.join(os.tmpdir(), `internlog-test-${Date.now()}.db`);
 process.env.SEED_DEMO = 'false';
@@ -24,9 +25,200 @@ after(() => {
   }
 });
 
+async function registerStudent(email = `student-${crypto.randomUUID()}@test.edu.ph`) {
+  const res = await request(app).post('/api/auth/register').send({
+    full_name: 'Test Student',
+    email,
+    password: 'Password123!',
+    confirm_password: 'Password123!'
+  });
+  assert.equal(res.status, 201);
+  return res.body.data.token;
+}
+
+async function configureProfile(token, overrides = {}) {
+  const res = await request(app)
+    .put('/api/profile')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      company_name: 'Test Company',
+      required_hours: 486,
+      start_date: '2026-11-03',
+      working_days: 'Monday,Tuesday,Wednesday,Thursday,Friday',
+      ...overrides
+    });
+  assert.equal(res.status, 200);
+}
+
 test('health endpoint reports an operational API', async () => {
   const res = await request(app).get('/api/health');
   assert.equal(res.status, 200);
   assert.equal(res.body.success, true);
   assert.equal(res.body.status, 'operational');
+});
+
+test('time-in without an OJT profile is rejected', async () => {
+  const token = await registerStudent();
+  const res = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  assert.equal(res.status, 400);
+  assert.match(res.body.message, /profile/i);
+});
+
+test('summary without an OJT profile reports profile_configured false', async () => {
+  const token = await registerStudent();
+  const res = await request(app)
+    .get('/api/logs/summary')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.profile_configured, false);
+});
+
+test('today returns the current date and active-session state', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  const res = await request(app)
+    .get('/api/logs/today')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(res.status, 200);
+  assert.match(res.body.data.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(res.body.data.active_session, null);
+});
+
+test('future dates and dates before the OJT start are rejected', async () => {
+  const token = await registerStudent();
+  await configureProfile(token, { start_date: '2026-11-03' });
+
+  const future = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2099-01-01', time_in: '08:00', break_minutes: 60 });
+  assert.equal(future.status, 400);
+
+  const beforeStart = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-10-01', time_in: '08:00', break_minutes: 60 });
+  assert.equal(beforeStart.status, 400);
+});
+
+test('invalid break and shift values are rejected', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+
+  const tooMuchBreak = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 600 });
+  assert.equal(tooMuchBreak.status, 400);
+
+  const created = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  const negativeNet = await request(app)
+    .put(`/api/logs/${created.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '09:00' });
+  assert.equal(negativeNet.status, 400);
+});
+
+test('new log routes require authentication', async () => {
+  const logs = await request(app).get('/api/logs');
+  assert.equal(logs.status, 401);
+});
+
+test('a shift longer than 16 hours is rejected', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  const created = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '06:00', break_minutes: 60 });
+  const res = await request(app)
+    .put(`/api/logs/${created.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '23:30' });
+  assert.equal(res.status, 400);
+});
+
+test('time-in creates an in-progress log and time-out computes 8 hours', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+
+  const timeIn = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  assert.equal(timeIn.status, 201);
+  assert.equal(timeIn.body.data.log.status, 'in_progress');
+
+  const timeOut = await request(app)
+    .put(`/api/logs/${timeIn.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '17:00' });
+  assert.equal(timeOut.status, 200);
+  assert.equal(timeOut.body.data.log.hours_rendered, 8);
+  assert.equal(timeOut.body.data.metrics.rendered_hours, 8);
+});
+
+test('time-out before time-in is rejected', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  const timeIn = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '09:00', break_minutes: 60 });
+  const res = await request(app)
+    .put(`/api/logs/${timeIn.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '08:00' });
+  assert.equal(res.status, 400);
+});
+
+test('duplicate date is rejected with 409', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  const res = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  assert.equal(res.status, 409);
+});
+
+test('a second active session is rejected, including on another date', async () => {
+  const token = await registerStudent();
+  await configureProfile(token);
+  await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  const res = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ log_date: '2026-12-02', time_in: '08:00', break_minutes: 60 });
+  assert.equal(res.status, 409);
+  assert.match(res.body.message, /unfinished|active/i);
+});
+
+test('cross-user time-out is blocked', async () => {
+  const owner = await registerStudent();
+  const other = await registerStudent();
+  await configureProfile(owner);
+  await configureProfile(other);
+  const timeIn = await request(app)
+    .post('/api/logs/time-in')
+    .set('Authorization', `Bearer ${owner}`)
+    .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  const res = await request(app)
+    .put(`/api/logs/${timeIn.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${other}`)
+    .send({ time_out: '17:00' });
+  assert.equal(res.status, 404);
 });
