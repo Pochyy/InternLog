@@ -99,6 +99,14 @@
   * Updated `README.md`, `PROJECT_SUMMARY.md`, and this handoff file.
 * **Known limitation:** Live AI verification requires a Google AI Studio `GEMINI_API_KEY` in `backend/.env`. The AI UI flow was verified against a Gemini-compatible local mock; the production integration is implemented and covered by backend tests. Do not commit the key.
 
+### Session 5: Runbook and One-Command Launcher
+* **Timestamp:** 2026-12-02
+* Added `docs/RUNNING.md` with manual startup, the Windows launcher, environment configuration, test commands, demo account, and troubleshooting.
+* Added `run.ps1` to install missing dependencies, create `backend/.env` from `.env.example` if needed, and start both servers in separate PowerShell windows.
+* Clarified that InternLog's AI requires a **Google AI Studio Gemini API key**, not an OpenCode Go key.
+* Updated `README.md` with the runbook link, launcher instructions, test commands, and the AI-key distinction.
+* Verified `run.ps1` starts both the API and frontend successfully.
+
 ---
 
 ## 3. Architecture & Code Conventions

@@ -143,7 +143,8 @@ InternLog/
 │   ├── tests/
 │   │   ├── dateTime.test.js
 │   │   ├── increment3.test.js
-│   │   └── regression.test.js
+│   │   ├── regression.test.js
+│   │   └── seed.test.js
 │   ├── .env.example
 │   └── package.json
 ├── docs/
@@ -151,6 +152,7 @@ InternLog/
 │   ├── Increment-3-Completion-Report.pdf
 │   ├── IT342_G01_Lariosa_Vinzent_InternLog_SRS.docx.pdf
 │   ├── IT342-PD-Completion-Report-Template.docx
+│   ├── RUNNING.md
 │   ├── screenshots/increment3/
 │   └── superpowers/
 │       ├── specs/2026-12-02-increment-3-design.md
@@ -173,12 +175,16 @@ InternLog/
 │   │   │   ├── Journals.jsx
 │   │   │   └── UserProfile.jsx
 │   │   ├── api.js
+│   │   ├── time.js
 │   │   ├── App.jsx
 │   │   ├── index.css
 │   │   └── main.jsx
+│   ├── tests/
+│   │   └── time.test.js
 │   ├── index.html
 │   ├── vite.config.js
 │   └── package.json
+├── run.ps1
 ├── README.md
 ├── PROJECT_SUMMARY.md
 └── AI_CONTINUATION.md
@@ -187,6 +193,8 @@ InternLog/
 ---
 
 ## 5. Setup and Execution
+
+For the short runbook, see [`docs/RUNNING.md`](docs/RUNNING.md). On Windows you can also run `.\run.ps1` from the repository root.
 
 ### Prerequisites
 
@@ -222,14 +230,17 @@ The API runs at `http://localhost:5000`.
 
 ### 5.2 Gemini API Key
 
-AI journal polishing requires a Google AI Studio Gemini API key.
+AI journal polishing requires a **Google AI Studio Gemini API key**.
 
-1. Create a key in Google AI Studio.
+> **OpenCode Go keys are not Gemini API keys.** OpenCode Go is the provider for the coding agent; the InternLog backend does not read it. Do not put an OpenCode Go key in `GEMINI_API_KEY`.
+
+1. Create a key in Google AI Studio: `https://aistudio.google.com/app/apikey`.
 2. Put it in `backend/.env` as `GEMINI_API_KEY=...`.
-3. Do **not** put the key in the frontend or any `VITE_*` variable.
-4. Do **not** commit `backend/.env`; it is ignored by git.
+3. Set `GEMINI_MODEL` to a supported Gemini model if the default is unavailable.
+4. Do **not** put the key in the frontend or any `VITE_*` variable.
+5. Do **not** commit `backend/.env`; it is ignored by git.
 
-If the key is missing, the rest of the journal feature still works, and the AI endpoint returns a clear “AI polishing is not configured” message.
+If the key is missing, the rest of the journal feature still works, and the AI endpoint returns a clear “AI polishing is not configured” message. See [`docs/RUNNING.md`](docs/RUNNING.md) for the full key setup and troubleshooting steps.
 
 ### 5.3 Frontend
 
@@ -250,6 +261,7 @@ npm test
 
 ```bash
 cd frontend
+npm test
 npm run build
 ```
 
