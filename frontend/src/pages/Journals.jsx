@@ -1,15 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../api';
-
-function pad2(value) {
-  return String(value).padStart(2, '0');
-}
-
-function todayDate() {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-}
+import { getDateInTimeZone } from '../time';
 
 function formatDate(dateString) {
   if (!dateString) return '—';
@@ -36,7 +28,7 @@ function excerpt(text, maxLength = 180) {
 }
 
 const EMPTY_FORM = {
-  entry_date: todayDate(),
+  entry_date: getDateInTimeZone(),
   raw_notes: '',
   skills_learned: '',
   challenges_encountered: '',
@@ -85,7 +77,7 @@ export default function Journals() {
 
   const openNew = () => {
     setEditingId(null);
-    setForm({ ...EMPTY_FORM, entry_date: todayDate() });
+    setForm({ ...EMPTY_FORM, entry_date: getDateInTimeZone() });
     setEditorError('');
     setAiError('');
     setAiDraft(false);
@@ -483,7 +475,7 @@ export default function Journals() {
                     type="date"
                     className="form-input"
                     value={form.entry_date}
-                    max={todayDate()}
+                    max={getDateInTimeZone()}
                     onChange={(event) => updateForm('entry_date', event.target.value)}
                     required
                   />

@@ -194,7 +194,7 @@ Update `backend/package.json`:
 "scripts": {
   "start": "node src/server.js",
   "dev": "node --watch src/server.js",
-  "test": "node --test \"tests/*.test.js\""
+  "test": "node --test tests/dateTime.test.js tests/increment3.test.js tests/regression.test.js tests/seed.test.js"
 },
 "devDependencies": {
   "supertest": "^7.0.0"
@@ -240,7 +240,7 @@ CREATE INDEX IF NOT EXISTS idx_journal_entries_user_date
   ON journal_entries(user_id, entry_date);
 ```
 
-Seed demo logs and journals only when `SEED_DEMO` is true and the demo user has no logs. The 15 demo logs must be weekdays from 2026-11-03 through 2026-11-21, `08:00`–`17:00`, 60-minute break, 480 rendered minutes, status `completed`. Seed three short demo journal entries. Keep all inserts idempotent.
+Seed demo logs and journals only when `SEED_DEMO` is true and the demo user has no logs. The 15 demo logs must be weekdays from 2026-11-03 through 2026-11-23, `08:00`-`17:00`, 60-minute break, 480 rendered minutes, status `completed`. Seed three short demo journal entries. Keep all inserts idempotent. Recalculate the demo profile cache from the seeded logs after insertion.
 
 - [ ] **Step 7: Refactor `server.js` for testability and error handling**
 
@@ -483,18 +483,24 @@ test('time-out before time-in is rejected', async () => {
   assert.equal(res.status, 400);
 });
 
-test('duplicate date is rejected with 409', async () => {
+test('duplicate date is rejected with 409 after the first log is completed', async () => {
   const token = await registerStudent();
   await configureProfile(token);
-  await request(app)
+  const first = await request(app)
     .post('/api/logs/time-in')
     .set('Authorization', `Bearer ${token}`)
     .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
+  await request(app)
+    .put(`/api/logs/${first.body.data.log.log_id}/time-out`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ time_out: '17:00' });
   const res = await request(app)
     .post('/api/logs/time-in')
     .set('Authorization', `Bearer ${token}`)
     .send({ log_date: '2026-12-01', time_in: '08:00', break_minutes: 60 });
   assert.equal(res.status, 409);
+  assert.match(res.body.message, /already exists/i);
+  assert.equal(res.body.data.existing_log.log_id, first.body.data.log.log_id);
 });
 
 test('a second active session is rejected, including on another date', async () => {

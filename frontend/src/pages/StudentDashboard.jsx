@@ -18,6 +18,7 @@ function formatDateLabel(dateString) {
 export default function StudentDashboard() {
   const { user, ojtProfile, setOjtProfile } = useAuth();
   const [metrics, setMetrics] = useState({
+    profile_configured: false,
     required_hours: 0,
     rendered_hours: 0,
     remaining_hours: 0,
@@ -68,10 +69,19 @@ export default function StudentDashboard() {
     loadToday();
   }, []);
 
-  const handleProfileSaved = (data) => {
+  const handleProfileSaved = async (data) => {
     setOjtProfile(data.ojt_profile);
     setMetrics(data.metrics);
     setShowSetupModal(false);
+
+    try {
+      const res = await apiRequest('/logs/today', { method: 'GET' });
+      if (res.success && res.data) {
+        setTodayData(res.data);
+      }
+    } catch (err) {
+      console.error('Error refreshing today’s attendance after setup:', err);
+    }
   };
 
   return (
@@ -200,13 +210,19 @@ export default function StudentDashboard() {
             <div className="hero-progress-header">
               <span>Overall Internship Progress</span>
               <span style={{ color: '#FDBA74', fontSize: '0.95rem' }}>
-                {metrics.completion_percentage}% Completed
+                {metrics.profile_configured
+                  ? `${metrics.completion_percentage}% Completed`
+                  : 'Setup Required'}
               </span>
             </div>
             <div className="progress-track">
               <div
                 className="progress-fill"
-                style={{ width: `${Math.min(100, metrics.completion_percentage)}%` }}
+                style={{
+                  width: metrics.profile_configured
+                    ? `${Math.min(100, metrics.completion_percentage)}%`
+                    : '0%'
+                }}
               />
             </div>
           </div>
@@ -277,7 +293,7 @@ export default function StudentDashboard() {
             </div>
           </div>
           <div className="stat-value">
-            {ojtProfile ? `${metrics.required_hours}h` : 'Not Set'}
+            {metrics.profile_configured ? `${metrics.required_hours}h` : '—'}
           </div>
           <div className="stat-subtext">Target internship duration</div>
         </div>
@@ -293,7 +309,9 @@ export default function StudentDashboard() {
               </svg>
             </div>
           </div>
-          <div className="stat-value">{metrics.rendered_hours}h</div>
+          <div className="stat-value">
+            {metrics.profile_configured ? `${metrics.rendered_hours}h` : '—'}
+          </div>
           <div className="stat-subtext">Logged cumulative hours</div>
         </div>
 
@@ -311,7 +329,7 @@ export default function StudentDashboard() {
             </div>
           </div>
           <div className="stat-value">
-            {ojtProfile ? `${metrics.remaining_hours}h` : '—'}
+            {metrics.profile_configured ? `${metrics.remaining_hours}h` : '—'}
           </div>
           <div className="stat-subtext">Remaining balance to finish</div>
         </div>

@@ -219,7 +219,7 @@ function seedDemoData() {
         120,
         '2026-11-03',
         'Monday,Tuesday,Wednesday,Thursday,Friday',
-        '2027-02-09',
+        null,
         nowIso
       ]
     );
@@ -231,7 +231,7 @@ function seedDemoData() {
   if (Number(logCount?.count || 0) === 0) {
     const demoDates = [];
     const cursor = new Date(Date.UTC(2026, 10, 3));
-    const end = new Date(Date.UTC(2026, 10, 21));
+    const end = new Date(Date.UTC(2026, 10, 23));
     while (cursor <= end) {
       const dayOfWeek = cursor.getUTCDay();
       if (dayOfWeek >= 1 && dayOfWeek <= 5) {
@@ -322,6 +322,15 @@ function seedDemoData() {
         ]
       );
     }
+  }
+
+  // Recalculate the demo profile cache from the seeded logs. Lazy require avoids
+  // a module-load cycle between the database initializer and metrics service.
+  try {
+    const { recalculateProfileCache } = require('../services/metricsService');
+    recalculateProfileCache(demoUserId);
+  } catch (error) {
+    console.error('Demo profile cache recalculation failed:', error);
   }
 }
 
