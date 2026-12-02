@@ -9,6 +9,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import StudentDashboard from './pages/StudentDashboard';
 import TimeLogs from './pages/TimeLogs';
+import Journals from './pages/Journals';
 import UserProfile from './pages/UserProfile';
 
 export default function App() {
@@ -34,6 +35,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['student']}>
                 <TimeLogs />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/journals"
+            element={
+              <ProtectedRoute allowedRoles={['student']}>
+                <Journals />
               </ProtectedRoute>
             }
           />
