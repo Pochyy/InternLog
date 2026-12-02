@@ -432,9 +432,7 @@ test('invalid break and shift values are rejected', async () => {
 
 test('new log routes require authentication', async () => {
   const logs = await request(app).get('/api/logs');
-  const journals = await request(app).get('/api/journals');
   assert.equal(logs.status, 401);
-  assert.equal(journals.status, 401);
 });
 
 test('a shift longer than 16 hours is rejected', async () => {
@@ -1148,6 +1146,11 @@ git pull origin Increment-3
 Add tests:
 
 ```js
+test('journal routes require authentication', async () => {
+  const res = await request(app).get('/api/journals');
+  assert.equal(res.status, 401);
+});
+
 test('journal CRUD and duplicate-date protection work', async () => {
   const token = await registerStudent();
   const create = await request(app)
