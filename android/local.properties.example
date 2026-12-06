@@ -1,0 +1,5 @@
+# Copy to local.properties (ignored) and fill in your machine values.
+sdk.dir=
+internlog.apiBaseUrl=http://10.0.2.2:5000/api
+google.android.client.id=
+google.android.serverClientId=
