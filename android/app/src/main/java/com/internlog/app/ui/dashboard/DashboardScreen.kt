@@ -193,6 +193,14 @@ fun DashboardContent(
                     text = "Average daily hours: ${metrics.averageDailyHours}",
                     style = MaterialTheme.typography.bodyMedium
                 )
+                TextButton(
+                    onClick = onOpenOjtSetup,
+                    modifier = Modifier.testTag("dashboard_edit_setup")
+                ) {
+                    Text(
+                        if (metrics.profileConfigured) "Edit OJT Setup" else "Configure OJT Setup"
+                    )
+                }
             }
         }
 
