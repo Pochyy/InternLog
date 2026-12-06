@@ -8,6 +8,7 @@ const userRoutes = require('./routes/userRoutes');
 const logRoutes = require('./routes/logRoutes');
 const journalRoutes = require('./routes/journalRoutes');
 const reportRoutes = require('./routes/reportRoutes');
+const reminderRoutes = require('./routes/reminderRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -32,6 +33,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/logs', logRoutes);
 app.use('/api/journals', journalRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/reminders', reminderRoutes);
 
 // 404 handler for unknown endpoints
 app.use((req, res) => {
@@ -65,6 +67,11 @@ async function startServer(port = PORT) {
     console.log(`Database initialized: ${process.env.DB_PATH || 'SQLite (backend/data/internlog.db)'}`);
     console.log(`=================================================`);
   });
+
+  if (process.env.NODE_ENV !== 'test' && require.main === module) {
+    require('./services/reminderService').startReminderScheduler();
+  }
+
   return server;
 }
 
