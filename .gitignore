@@ -35,3 +35,13 @@ yarn-error.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Android build outputs and local configuration
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+*.apk
+*.aab
