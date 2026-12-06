@@ -4,6 +4,17 @@ const crypto = require('crypto');
 const { queryOne, execute } = require('../config/db');
 const { JWT_SECRET } = require('../middleware/auth');
 const { getMetrics } = require('../services/metricsService');
+const {
+  GoogleAuthError,
+  getGoogleConfig,
+  isGoogleConfigured,
+  isAndroidGoogleConfigured,
+  createOAuthState,
+  verifyOAuthState,
+  buildAuthUrl,
+  exchangeCodeForIdToken,
+  verifyIdToken
+} = require('../services/googleAuthService');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -607,6 +618,204 @@ async function resetPassword(req, res) {
   }
 }
 
+/**
+ * GET /api/auth/google/url
+ * Returns the Google consent URL plus the signed state that the callback must echo back.
+ */
+function googleAuthUrl(req, res) {
+  try {
+    if (!isGoogleConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message:
+          'Google sign-in is not configured. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI to backend/.env.'
+      });
+    }
+
+    const config = getGoogleConfig();
+    const state = createOAuthState();
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        url: buildAuthUrl({ state }),
+        state,
+        redirect_uri: config.redirectUri
+      }
+    });
+  } catch (error) {
+    console.error('Google auth url error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to start Google sign-in.'
+    });
+  }
+}
+
+/**
+ * POST /api/auth/google
+ * Completes sign-in from either the web authorization-code flow or a native
+ * Android ID token. Creates or resumes the student account without exposing
+ * password hashes or Google identifiers.
+ */
+async function googleAuth(req, res) {
+  try {
+    const config = getGoogleConfig();
+    const body = req.body || {};
+    const code = typeof body.code === 'string' ? body.code.trim() : '';
+    const providedIdToken = typeof body.id_token === 'string' ? body.id_token.trim() : '';
+    const state = typeof body.state === 'string' ? body.state.trim() : '';
+
+    if (!code && !providedIdToken) {
+      return res.status(400).json({
+        success: false,
+        message: 'A Google authorization code or identity token is required.'
+      });
+    }
+
+    let idToken = providedIdToken;
+    let allowedAudiences = [];
+
+    if (idToken) {
+      if (!isAndroidGoogleConfigured()) {
+        return res.status(503).json({
+          success: false,
+          message:
+            'Android Google sign-in is not configured. Add GOOGLE_ANDROID_CLIENT_ID to backend/.env.'
+        });
+      }
+
+      // Credential Manager signs with the Android client but sets the web client as the audience.
+      allowedAudiences = [config.androidClientId, config.clientId].filter(Boolean);
+    } else {
+      if (!isGoogleConfigured()) {
+        return res.status(503).json({
+          success: false,
+          message:
+            'Google sign-in is not configured. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI to backend/.env.'
+        });
+      }
+
+      verifyOAuthState(state);
+      idToken = await exchangeCodeForIdToken(code);
+      allowedAudiences = [config.clientId];
+    }
+
+    const profile = await verifyIdToken(idToken, allowedAudiences);
+    const now = new Date().toISOString();
+
+    let user = queryOne('SELECT * FROM users WHERE google_id = ?', [profile.sub]);
+    if (!user) {
+      user = queryOne('SELECT * FROM users WHERE LOWER(email) = ?', [profile.email]);
+    }
+
+    if (user && user.google_id && user.google_id !== profile.sub) {
+      return res.status(409).json({
+        success: false,
+        message: 'This email is already linked to a different Google account.'
+      });
+    }
+
+    if (!user) {
+      const userId = crypto.randomUUID();
+      let fullName = String(profile.name || profile.email.split('@')[0] || '')
+        .trim()
+        .slice(0, 100);
+      if (fullName.length < 2) {
+        fullName = 'Google Student';
+      }
+
+      // Google-only accounts still satisfy NOT NULL with a random, unusable password.
+      const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+      const picture =
+        /^https?:\/\//i.test(profile.picture) && profile.picture.length <= 500
+          ? profile.picture
+          : `https://ui-avatars.com/api/?name=${encodeURIComponent(
+              fullName
+            )}&background=0D9488&color=fff`;
+
+      try {
+        execute(
+          `INSERT INTO users (
+             user_id, google_id, email, full_name, password_hash, role, profile_picture_url,
+             student_id_number, contact_number, academic_program, created_at, updated_at, last_login_at
+           ) VALUES (?, ?, ?, ?, ?, 'student', ?, NULL, NULL, NULL, ?, ?, ?)`,
+          [userId, profile.sub, profile.email, fullName, passwordHash, picture, now, now, now]
+        );
+        user = queryOne('SELECT * FROM users WHERE user_id = ?', [userId]);
+      } catch (error) {
+        user =
+          queryOne('SELECT * FROM users WHERE google_id = ?', [profile.sub]) ||
+          queryOne('SELECT * FROM users WHERE LOWER(email) = ?', [profile.email]);
+        if (!user) {
+          throw error;
+        }
+      }
+    }
+
+    if (!user) {
+      return res.status(500).json({
+        success: false,
+        message: 'An error occurred during Google sign-in.'
+      });
+    }
+
+    // A verified Google email may claim an existing password account exactly once.
+    if (!user.google_id) {
+      execute('UPDATE users SET google_id = ?, updated_at = ? WHERE user_id = ?', [
+        profile.sub,
+        now,
+        user.user_id
+      ]);
+    }
+
+    execute('UPDATE users SET last_login_at = ? WHERE user_id = ?', [now, user.user_id]);
+    user = queryOne('SELECT * FROM users WHERE user_id = ?', [user.user_id]);
+
+    const ojtProfile = queryOne('SELECT * FROM ojt_profiles WHERE user_id = ?', [user.user_id]);
+    const token = jwt.sign(
+      { user_id: user.user_id, email: user.email, role: user.role },
+      JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN || '24h', jwtid: crypto.randomUUID() }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Google sign-in successful.',
+      data: {
+        token,
+        user: {
+          user_id: user.user_id,
+          full_name: user.full_name,
+          email: user.email,
+          role: user.role,
+          profile_picture_url: user.profile_picture_url,
+          student_id_number: user.student_id_number || null,
+          contact_number: user.contact_number || null,
+          academic_program: user.academic_program || null,
+          created_at: user.created_at,
+          updated_at: user.updated_at || user.created_at,
+          last_login_at: now
+        },
+        ojt_profile: attachLiveMetrics(ojtProfile, user.user_id)
+      }
+    });
+  } catch (error) {
+    if (error instanceof GoogleAuthError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    console.error('Google auth error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'An error occurred during Google sign-in.'
+    });
+  }
+}
+
 module.exports = {
   register,
   login,
@@ -615,5 +824,7 @@ module.exports = {
   changePassword,
   forgotPassword,
   verifyResetToken,
-  resetPassword
+  resetPassword,
+  googleAuthUrl,
+  googleAuth
 };

@@ -78,6 +78,14 @@ async function initDB() {
     }
   }
 
+  // Non-destructive Google identity migration for existing databases (Increment 4)
+  if (!existingUserCols.has('google_id')) {
+    dbInstance.run('ALTER TABLE users ADD COLUMN google_id TEXT;');
+  }
+  dbInstance.run(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id) WHERE google_id IS NOT NULL;'
+  );
+
   // Create OJT_PROFILES table aligned with SRS Section 3.1 (FR-1.4, FR-1.5) & Section 5.1 ERD
   dbInstance.run(`
     CREATE TABLE IF NOT EXISTS ojt_profiles (
