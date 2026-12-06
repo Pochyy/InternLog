@@ -17,6 +17,8 @@ import com.internlog.app.ui.auth.RegisterScreen
 import com.internlog.app.ui.auth.ResetPasswordScreen
 import com.internlog.app.ui.components.AuthenticatedScaffold
 import com.internlog.app.ui.dashboard.DashboardScreen
+import com.internlog.app.ui.journals.JournalEditorScreen
+import com.internlog.app.ui.journals.JournalsScreen
 import com.internlog.app.ui.setup.OjtSetupScreen
 import com.internlog.app.ui.timelogs.TimeLogsScreen
 import kotlinx.coroutines.launch
@@ -149,6 +151,42 @@ fun InternLogNavHost(
             OjtSetupScreen(
                 factory = factory,
                 onSaved = { navController.popBackStack() },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Routes.JOURNALS) {
+            AuthenticatedScaffold(
+                title = "Journals",
+                currentRoute = Routes.JOURNALS,
+                onNavigate = openTab,
+                onLogout = onLogout
+            ) { padding ->
+                JournalsScreen(
+                    factory = factory,
+                    contentPadding = padding,
+                    onNewEntry = { navController.navigate(Routes.journalEditor()) },
+                    onEditEntry = { journalId ->
+                        navController.navigate(Routes.journalEditor(journalId))
+                    }
+                )
+            }
+        }
+
+        composable(
+            route = Routes.JOURNAL_EDITOR,
+            arguments = listOf(
+                navArgument("journalId") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                }
+            )
+        ) { entry ->
+            JournalEditorScreen(
+                factory = factory,
+                journalId = entry.arguments?.getString("journalId")?.ifBlank { null },
+                onSaved = { navController.popBackStack() },
+                onDeleted = { navController.popBackStack() },
                 onBack = { navController.popBackStack() }
             )
         }

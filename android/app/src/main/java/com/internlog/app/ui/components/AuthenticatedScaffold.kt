@@ -3,6 +3,7 @@ package com.internlog.app.ui.components
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -26,7 +27,8 @@ data class BottomNavItem(
 
 val BOTTOM_NAV_ITEMS = listOf(
     BottomNavItem(Routes.DASHBOARD, "Dashboard", Icons.Default.Home),
-    BottomNavItem(Routes.TIME_LOGS, "Time Logs", Icons.Default.Schedule)
+    BottomNavItem(Routes.TIME_LOGS, "Time Logs", Icons.Default.Schedule),
+    BottomNavItem(Routes.JOURNALS, "Journals", Icons.Default.MenuBook)
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
