@@ -1,6 +1,8 @@
 package com.internlog.app.data
 
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -74,8 +76,8 @@ suspend fun <T> safeApiCall(
 
 suspend fun safeBinaryCall(
     block: suspend () -> Response<ResponseBody>
-): Result<ByteArray> {
-    return try {
+): Result<ByteArray> = withContext(Dispatchers.IO) {
+    try {
         val response = block()
         val body = response.body()
 
