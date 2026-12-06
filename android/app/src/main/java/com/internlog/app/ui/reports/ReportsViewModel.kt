@@ -20,10 +20,6 @@ class ReportsViewModel(private val reportRepository: ReportRepository) : ViewMod
     private val _state = MutableStateFlow(ReportsUiState())
     val state: StateFlow<ReportsUiState> = _state.asStateFlow()
 
-    init {
-        load()
-    }
-
     fun load() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }

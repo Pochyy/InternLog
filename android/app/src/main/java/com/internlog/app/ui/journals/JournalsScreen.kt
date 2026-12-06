@@ -20,9 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -54,13 +51,8 @@ fun JournalsScreen(
     val viewModel: JournalsViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    var resumedOnce by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
-        if (resumedOnce) {
-            viewModel.load()
-        } else {
-            resumedOnce = true
-        }
+        viewModel.load()
         onPauseOrDispose { }
     }
 
