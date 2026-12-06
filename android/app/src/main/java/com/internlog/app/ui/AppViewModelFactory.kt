@@ -11,6 +11,9 @@ import com.internlog.app.ui.auth.ResetPasswordViewModel
 import com.internlog.app.ui.dashboard.DashboardViewModel
 import com.internlog.app.ui.journals.JournalEditorViewModel
 import com.internlog.app.ui.journals.JournalsViewModel
+import com.internlog.app.ui.profile.ProfileViewModel
+import com.internlog.app.ui.reports.ReportDetailViewModel
+import com.internlog.app.ui.reports.ReportsViewModel
 import com.internlog.app.ui.setup.OjtSetupViewModel
 import com.internlog.app.ui.timelogs.TimeLogsViewModel
 
@@ -27,4 +30,7 @@ fun appViewModelFactory(container: AppContainer): ViewModelProvider.Factory = vi
     initializer { TimeLogsViewModel(container.logRepository) }
     initializer { JournalsViewModel(container.journalRepository) }
     initializer { JournalEditorViewModel(container.journalRepository) }
+    initializer { ProfileViewModel(container.authRepository, container.profileRepository) }
+    initializer { ReportsViewModel(container.reportRepository) }
+    initializer { ReportDetailViewModel(container.reportRepository, container.reportPdfStore) }
 }
