@@ -28,10 +28,6 @@ class JournalsViewModel(private val journalRepository: JournalRepository) : View
     private var searchJob: Job? = null
     private var loadJob: Job? = null
 
-    init {
-        load()
-    }
-
     fun load() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
