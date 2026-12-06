@@ -30,3 +30,32 @@ export async function apiRequest(endpoint, options = {}) {
 
   return data;
 }
+
+/**
+ * Downloads a binary endpoint (for example a PDF) using the stored session token.
+ * The server's Content-Disposition filename wins; the fallback keeps browsers safe.
+ */
+export async function downloadFile(endpoint, fallbackName) {
+  const token = localStorage.getItem('internlog_token');
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.message || `Download failed with status ${response.status}`);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = /filename="?([^";]+)"?/.exec(disposition);
+  const filename = match?.[1] || fallbackName;
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}

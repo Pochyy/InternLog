@@ -69,6 +69,12 @@ export default function Navbar() {
                 Journal
               </NavLink>
               <NavLink
+                to="/reports"
+                className={({ isActive }) => `nav-link-pill${isActive ? ' active' : ''}`}
+              >
+                Reports
+              </NavLink>
+              <NavLink
                 to="/profile"
                 className={({ isActive }) => `nav-link-pill${isActive ? ' active' : ''}`}
               >

@@ -161,6 +161,27 @@ async function initDB() {
       ON journal_entries(user_id, entry_date);
   `);
 
+  // Create WEEKLY_REPORTS for Increment 4 weekly report compilation (FR-4.1 through FR-4.5)
+  dbInstance.run(`
+    CREATE TABLE IF NOT EXISTS weekly_reports (
+      report_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      week_start TEXT NOT NULL,
+      week_end TEXT NOT NULL,
+      total_minutes INTEGER NOT NULL DEFAULT 0,
+      summary TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE (user_id, week_start),
+      FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+    );
+  `);
+
+  dbInstance.run(`
+    CREATE INDEX IF NOT EXISTS idx_weekly_reports_user_week
+      ON weekly_reports(user_id, week_start);
+  `);
+
   // Seed a ready-to-use demo student idempotently. Tests disable this with SEED_DEMO=false.
   if (SEED_DEMO) {
     seedDemoData();
