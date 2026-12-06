@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.internlog.app.data.MetricsDto
 import com.internlog.app.ui.dashboard.DashboardContent
 import com.internlog.app.ui.dashboard.DashboardUiState
@@ -17,6 +18,8 @@ class DashboardScreenTest {
 
     @Test
     fun rendersMetricsAndForecast() {
+        var setupClicks = 0
+
         composeRule.setContent {
             DashboardContent(
                 state = DashboardUiState(
@@ -32,7 +35,8 @@ class DashboardScreenTest {
                         completedDays = 15,
                         averageDailyHours = 8.0
                     )
-                )
+                ),
+                onOpenOjtSetup = { setupClicks += 1 }
             )
         }
 
@@ -40,6 +44,9 @@ class DashboardScreenTest {
         composeRule.onNodeWithText("24.7% complete").assertExists()
         composeRule.onNodeWithText("Forecast completion: 2026-12-20").assertExists()
         composeRule.onNodeWithText("120.0 h").assertExists()
+
+        composeRule.onNodeWithTag("dashboard_edit_setup").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(1, setupClicks) }
     }
 
     @Test
