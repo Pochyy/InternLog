@@ -57,11 +57,4 @@ class DashboardViewModel(
             }
         }
     }
-
-    fun logout(onLoggedOut: () -> Unit) {
-        viewModelScope.launch {
-            authRepository.logout()
-            onLoggedOut()
-        }
-    }
 }

@@ -3,6 +3,7 @@ package com.internlog.app.ui.nav
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -14,7 +15,11 @@ import com.internlog.app.ui.auth.ForgotPasswordScreen
 import com.internlog.app.ui.auth.LoginScreen
 import com.internlog.app.ui.auth.RegisterScreen
 import com.internlog.app.ui.auth.ResetPasswordScreen
+import com.internlog.app.ui.components.AuthenticatedScaffold
 import com.internlog.app.ui.dashboard.DashboardScreen
+import com.internlog.app.ui.setup.OjtSetupScreen
+import com.internlog.app.ui.timelogs.TimeLogsScreen
+import kotlinx.coroutines.launch
 
 @Composable
 fun InternLogNavHost(
@@ -23,6 +28,24 @@ fun InternLogNavHost(
 ) {
     val navController = rememberNavController()
     val factory = remember(container) { appViewModelFactory(container) }
+    val scope = rememberCoroutineScope()
+
+    val onLogout: () -> Unit = {
+        scope.launch {
+            container.authRepository.logout()
+            navController.navigate(Routes.LOGIN) {
+                popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+
+    val openTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(Routes.DASHBOARD) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     LaunchedEffect(container.sessionManager) {
         container.sessionManager.sessionExpired.collect {
@@ -93,13 +116,40 @@ fun InternLogNavHost(
         }
 
         composable(Routes.DASHBOARD) {
-            DashboardScreen(
+            AuthenticatedScaffold(
+                title = "Dashboard",
+                currentRoute = Routes.DASHBOARD,
+                onNavigate = openTab,
+                onLogout = onLogout
+            ) { padding ->
+                DashboardScreen(
+                    factory = factory,
+                    contentPadding = padding,
+                    onOpenOjtSetup = { navController.navigate(Routes.OJT_SETUP) }
+                )
+            }
+        }
+
+        composable(Routes.TIME_LOGS) {
+            AuthenticatedScaffold(
+                title = "Time Logs",
+                currentRoute = Routes.TIME_LOGS,
+                onNavigate = openTab,
+                onLogout = onLogout
+            ) { padding ->
+                TimeLogsScreen(
+                    factory = factory,
+                    contentPadding = padding,
+                    onOpenOjtSetup = { navController.navigate(Routes.OJT_SETUP) }
+                )
+            }
+        }
+
+        composable(Routes.OJT_SETUP) {
+            OjtSetupScreen(
                 factory = factory,
-                onLoggedOut = {
-                    navController.navigate(Routes.LOGIN) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                }
+                onSaved = { navController.popBackStack() },
+                onBack = { navController.popBackStack() }
             )
         }
     }
