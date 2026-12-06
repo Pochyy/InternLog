@@ -109,6 +109,42 @@
 
 ---
 
+### Session 6: Increment 4 Execution — Weekly Reports, Reminders, Google OAuth, and Android
+* **Timestamp:** 2026-12-06
+* **Branches (pushed; no PRs created because `gh` is absent and GitHub was not signed in):**
+  * `feature/weekly-reports` → merged into `develop`
+  * `feature/brevo-reminders` → merged into `develop`
+  * `feature/google-oauth` → merged into `develop`
+  * `feature/android-foundation` → merged into `develop`
+  * `feature/android-dashboard-time-logs` → merged into `develop`
+  * `feature/android-journals-ai` → merged into `develop`
+  * `feature/android-profile-reports` → merged into `develop`
+  * `fix/android-resume-refresh`, `fix/android-pdf-download`, `fix/android-ojt-edit-entry` → live-verification fixes merged into `develop`
+  * `main` was not changed (still `a81cd63`); `develop` contains all Increment 4 work.
+* **Backend additions:**
+  * `weekly_reports` table and index; `reportRoutes`/`reportController`; `reportService` (Monday week blocks, completed-log totals, journal rows, upsert, immutable week on update); `pdfService` (A4 PDF via PDFKit, ASCII-safe text, page numbers); `geminiService` refactored into shared `callGemini` plus weekly summary prompt; default model now `gemini-3.5-flash-lite`; CORS exposes `Content-Disposition`.
+  * `notification_logs` table and index; `emailService` (Brevo HTTP client, 10s timeout, controlled errors); `reminderService` (unlogged-day and pending weekly report checks, dedupe/retry, 15-minute scheduler gated by `ENABLE_REMINDERS`); `reminderRoutes`/`reminderController` self-scoped manual trigger.
+  * Google identity migration (`users.google_id` + partial unique index); `googleAuthService` (signed 10-minute state, authorization-code exchange, tokeninfo verification, web + Android audiences); `GET /auth/google/url`, `POST /auth/google`; one-time verified-email linking; Google-only accounts use an unusable random password hash.
+  * Tests: `reports.test.js`, `reminders.test.js`, `googleAuth.test.js`. Backend suite is 72 tests.
+* **Web additions:**
+  * `/reports` page with week selector, daily table, journal excerpts, editable summary, AI draft notice, save/update, and PDF download via `downloadFile`; navbar pill and protected route.
+  * Google callback page, `loginWithGoogle` in `AuthContext`, `Continue with Google` on Login/Register, `.env.local` carries only the public `VITE_GOOGLE_CLIENT_ID`.
+* **Android additions (`android/`, package `com.internlog.app`):**
+  * Gradle 8.14.3 wrapper, AGP 8.13.2, Kotlin 2.2.21, Compose BOM 2026.01.00, minSdk 26, target/compileSdk 36, JDK 17.
+  * Retrofit/OkHttp + kotlinx-serialization, `ApiEnvelope`, exact DTOs, interceptors, DataStore session, `UnauthorizedInterceptor` auto-logout, debug-only path/status logging, repositories returning `Result`, `safeApiCall`/`safeBinaryCall`.
+  * Screens: login, register, forgot/reset password, dashboard, OJT setup/edit, time logs (in/out, history edit/delete), journals (search/date filters, editor, editable AI draft), profile (edit, change password, logout), reports list/detail (AI summary, save, PDF share via FileProvider).
+  * Tests: 15 JVM tests (auth/API/log/journal/report repositories) and 15 instrumented Compose tests.
+* **Live verification:**
+  * Exactly one live Gemini weekly-summary call: success, `gemini-3.5-flash-lite`, 534-character draft, unpersisted.
+  * Exactly one live Brevo send: HTTP 201 with provider message id.
+  * Web reports: totals, summary save, real PDF download (`%PDF`, 3.1 KB), 360 px layout checks, no console errors.
+  * Google web: consent URL and callback error states verified; live login could not complete because the automation browser had no Google session.
+  * Android on API 36 AVD `yt2mp3`: full workflow verified against the local backend; AI verified through a local Gemini-compatible mock on port 5999; PDF filename and `%PDF` bytes verified; no app crashes in the crash buffer.
+  * Only one emulator image (`android-36/default`) is installed, so one OS configuration was run.
+* **Deferred:** all hardening items in README §2.5 (CORS, sql.js transactions, pagination, token versioning, general rate limiting, Android release hardening, scheduler locking). Android Google Sign-In stays pending until the user supplies an Android OAuth client ID for `com.internlog.app` + debug SHA-1 `7B:AB:AC:8D:B4:C8:9B:A0:E8:FC:E8:DF:9E:BF:F4:8E:A3:BD:08:D8`.
+
+---
+
 ## 3. Architecture & Code Conventions
 
 ### 3.1 Backend Patterns (`backend/`)
@@ -162,19 +198,61 @@ The database is defined in `backend/src/config/db.js`. `DB_PATH` is environment-
 6. **`journal_entries` Table:**
    * Columns: `journal_id` (TEXT PK), `user_id` (TEXT FK -> users), `entry_date` (TEXT NOT NULL), `raw_notes` (TEXT NOT NULL), `polished_content` (TEXT), `skills_learned` (TEXT), `challenges_encountered` (TEXT), `ai_assisted` (INTEGER DEFAULT 0), `created_at`, `updated_at`.
    * Unique constraint: `(user_id, entry_date)`.
+7. **`weekly_reports` Table:**
+   * Columns: `report_id` (TEXT PK), `user_id` (TEXT FK -> users), `week_start` (TEXT NOT NULL), `week_end` (TEXT NOT NULL), `total_minutes` (INTEGER DEFAULT 0), `summary` (TEXT NOT NULL), `created_at`, `updated_at`.
+   * Unique constraint: `(user_id, week_start)`; index `(user_id, week_start)`.
+8. **`notification_logs` Table:**
+   * Columns: `notification_id` (TEXT PK), `user_id` (TEXT FK -> users), `notification_type` (`unlogged_day` or `pending_weekly_report`), `reference_date` (TEXT NOT NULL), `sent_at` (TEXT), `status` (`pending`/`sent`/`failed`), `provider_message_id` (TEXT), `error_message` (TEXT).
+   * Unique constraint: `(user_id, notification_type, reference_date)`.
+
+Google identity: `users.google_id` is unique, never returned by the API, and enforced by a partial unique index on migrated databases.
 
 Shared services:
 
-* `backend/src/services/metricsService.js` — rendered minutes/hours, remaining, percentage, actual-average forecast, profile cache.
-* `backend/src/services/geminiService.js` — Gemini REST client, timeout, rate limit, missing-key handling.
+* `backend/src/services/metricsService.js` — rendered minutes/hours, remaining, percentage, actual-average forecast, profile cache, working-day helpers.
+* `backend/src/services/geminiService.js` — shared Gemini REST client, journal polish, weekly summary, timeout, rate limit, missing-key handling.
+* `backend/src/services/reportService.js` — week validation, aggregation, saved reports, PDF detail assembly.
+* `backend/src/services/pdfService.js` — PDFKit A4 weekly report.
+* `backend/src/services/emailService.js` — Brevo client with controlled failures.
+* `backend/src/services/reminderService.js` — reminder checks, notification logs, scheduler.
+* `backend/src/services/googleAuthService.js` — OAuth URL, state, code exchange, ID token verification.
 
 ---
 
-## 5. Next Steps & Recommended Increment 4 Roadmap
+## 5. Next Steps & Roadmap
 
-Increment 3 is implemented, tested, documented, and ready for final release.
+Increment 4 is implemented, merged into `develop`, tested, and live-verified to the extent the environment allows. The next increment is hardening only.
 
-### 5.1 Completed in Increment 3
+### 5.1 Completed in Increment 4
+* Weekly report compilation with editable Gemini summaries and saved reports.
+* Real PDF export with downloadable filenames.
+* Brevo reminders with duplicate prevention, retryable failures, scheduler, and a safe manual trigger.
+* Google OAuth web sign-in plus the Android ID-token backend path.
+* Android client covering auth, dashboard, OJT setup, time logs, journals + AI, profile, reports, and PDF share.
+* Regression coverage for Increments 1–3 plus the new report, reminder, and Google suites. Final totals: 72 backend, 3 frontend, 15 Android JVM, and 15 instrumented Compose tests.
+
+### 5.2 Next Increment: Hardening (do not mix with features)
+1. Restrict CORS to the configured frontend origin.
+2. Refactor `sql.js` writes into transactions with atomic persistence.
+3. Add pagination to logs, journals, and report lists.
+4. Add `token_version` claims and clean revoked tokens.
+5. Add general API rate limiting.
+6. Harden Android release signing and network configuration.
+7. Add multi-instance scheduler locking if the API is ever scaled horizontally.
+
+### 5.3 Pending External Configuration
+* **Android Google Sign-In:** requires an Android OAuth client for package `com.internlog.app` and debug SHA-1 `7B:AB:AC:8D:B4:C8:9B:A0:E8:FC:E8:DF:9E:BF:F4:8E:A3:BD:08:D8`. Add the public ID to `GOOGLE_ANDROID_CLIENT_ID` in `backend/.env` and `google.android.client.id` in `android/local.properties`. The button is hidden until both are present and `google.android.serverClientId` (the web client ID) is set.
+* **Google web live login:** the consent screen is reachable; completing it needs a signed-in Google account in the test browser.
+* **Second Android OS configuration:** only the API 36 AVD exists; no second image was downloaded.
+
+### 5.4 Exact Verification Commands
+```powershell
+cd backend; npm test
+cd frontend; npm test; npm run build
+cd android; .\gradlew.bat assembleDebug; .\gradlew.bat test; .\gradlew.bat connectedAndroidTest
+```
+
+### 5.5 Completed in Increment 3
 * Daily time in/time out with chronological validation, duplicate-date prevention, break deduction, edit/delete, and active-session rules.
 * Live rendered/remaining/percentage metrics and actual-average completion forecast.
 * Daily journal CRUD with keyword and date-range search.
@@ -183,25 +261,10 @@ Increment 3 is implemented, tested, documented, and ready for final release.
 * Regression coverage for Increments 1 and 2.
 * Completion report and screenshot evidence.
 
-### 5.2 Recommended Increment 4
-1. **Weekly Report Compilation (`FR-4.1` – `FR-4.4`):**
-   * Aggregate daily logs and journals by training week.
-   * Compute weekly rendered hours.
-   * Generate a Gemini executive summary for the week.
-   * Allow the student to review and edit the summary.
-2. **Printable PDF Export (`FR-4.5`):**
-   * Standard school-ready report layout.
-   * Student metadata, company information, daily logs, and weekly summary.
-3. **Brevo Email Reminders (`FR-5.1` – `FR-5.5`):**
-   * Evening unlogged-day reminders.
-   * End-of-week pending-report reminders.
-   * Notification log to prevent duplicate alerts.
-4. **Security Hardening:**
-   * Add a `token_version` claim so password changes/resets invalidate all active sessions.
-5. **Final Release:**
-   * Google OAuth 2.0.
-   * Companion Android client.
-   * Final SRS alignment review and deployment hardening.
+### 5.6 Recommended Follow-Up
+* Complete the hardening queue in §5.2.
+* Configure the Android OAuth client and run one live Android Google Sign-In check on a Play-enabled device.
+* Re-run the Android suite after any design-system changes.
 
 ### 5.3 Live AI Verification Note
 The AI endpoint and UI flow are implemented and covered by backend tests using a Gemini-compatible mock. A live Google AI Studio key must be placed in `backend/.env` as `GEMINI_API_KEY` before claiming live Gemini verification in the final report. Never commit the key.
