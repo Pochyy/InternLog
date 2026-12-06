@@ -182,6 +182,27 @@ async function initDB() {
       ON weekly_reports(user_id, week_start);
   `);
 
+  // Create NOTIFICATION_LOGS for Increment 4 Brevo reminders and duplicate prevention (FR-5.1 through FR-5.5)
+  dbInstance.run(`
+    CREATE TABLE IF NOT EXISTS notification_logs (
+      notification_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      notification_type TEXT NOT NULL,
+      reference_date TEXT NOT NULL,
+      sent_at TEXT,
+      status TEXT NOT NULL,
+      provider_message_id TEXT,
+      error_message TEXT,
+      UNIQUE (user_id, notification_type, reference_date),
+      FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+    );
+  `);
+
+  dbInstance.run(`
+    CREATE INDEX IF NOT EXISTS idx_notification_logs_user_type
+      ON notification_logs(user_id, notification_type, reference_date);
+  `);
+
   // Seed a ready-to-use demo student idempotently. Tests disable this with SEED_DEMO=false.
   if (SEED_DEMO) {
     seedDemoData();
