@@ -71,6 +71,21 @@ export function AuthProvider({ children }) {
     return res;
   };
 
+  const loginWithGoogle = async (code, state) => {
+    const res = await apiRequest('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ code, state })
+    });
+
+    if (res.success && res.data?.token) {
+      localStorage.setItem('internlog_token', res.data.token);
+      setUser(res.data.user);
+      setOjtProfile(res.data.ojt_profile || null);
+    }
+
+    return res;
+  };
+
   const updateUserProfile = async (profilePayload) => {
     const res = await apiRequest('/users/profile', {
       method: 'PUT',
@@ -124,6 +139,7 @@ export function AuthProvider({ children }) {
         isAuthenticated: !!user,
         register,
         login,
+        loginWithGoogle,
         updateUserProfile,
         changePassword,
         logout

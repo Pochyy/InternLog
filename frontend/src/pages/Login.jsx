@@ -1,16 +1,21 @@
 import React, { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { apiRequest } from '../api';
+
+const GOOGLE_STATE_KEY = 'internlog_google_state';
 
 export default function Login() {
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const googleConfigured = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [googlePending, setGooglePending] = useState(false);
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
@@ -33,6 +38,32 @@ export default function Login() {
       setError(err.message || 'Invalid credentials. Please try again.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError('');
+
+    if (!googleConfigured) {
+      setError('Google sign-in is not configured for this build.');
+      return;
+    }
+
+    setGooglePending(true);
+    try {
+      const res = await apiRequest('/auth/google/url', { method: 'GET' });
+      const authUrl = res.data?.url;
+      const authState = res.data?.state;
+
+      if (!authUrl || !authState) {
+        throw new Error('Unable to start Google sign-in.');
+      }
+
+      sessionStorage.setItem(GOOGLE_STATE_KEY, authState);
+      window.location.assign(authUrl);
+    } catch (err) {
+      setGooglePending(false);
+      setError(err.message || 'Unable to start Google sign-in.');
     }
   };
 
@@ -266,6 +297,25 @@ export default function Login() {
               </svg>
             </button>
           </form>
+
+          <div className="auth-divider">
+            <span>or</span>
+          </div>
+
+          <button
+            type="button"
+            className="google-btn"
+            onClick={handleGoogleSignIn}
+            disabled={googlePending || submitting || !googleConfigured}
+          >
+            <span className="google-g" aria-hidden="true">
+              G
+            </span>
+            <span>{googlePending ? 'Redirecting to Google...' : 'Continue with Google'}</span>
+          </button>
+          {!googleConfigured && (
+            <p className="field-hint">Google sign-in is not configured for this build.</p>
+          )}
 
           <div className="auth-footer">
             New to InternLog? <Link to="/register">Create an Account</Link>
