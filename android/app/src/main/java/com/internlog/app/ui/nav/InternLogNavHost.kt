@@ -19,6 +19,9 @@ import com.internlog.app.ui.components.AuthenticatedScaffold
 import com.internlog.app.ui.dashboard.DashboardScreen
 import com.internlog.app.ui.journals.JournalEditorScreen
 import com.internlog.app.ui.journals.JournalsScreen
+import com.internlog.app.ui.profile.ProfileScreen
+import com.internlog.app.ui.reports.ReportDetailScreen
+import com.internlog.app.ui.reports.ReportsScreen
 import com.internlog.app.ui.setup.OjtSetupScreen
 import com.internlog.app.ui.timelogs.TimeLogsScreen
 import kotlinx.coroutines.launch
@@ -168,6 +171,53 @@ fun InternLogNavHost(
                     onNewEntry = { navController.navigate(Routes.journalEditor()) },
                     onEditEntry = { journalId ->
                         navController.navigate(Routes.journalEditor(journalId))
+                    }
+                )
+            }
+        }
+
+        composable(Routes.REPORTS) {
+            AuthenticatedScaffold(
+                title = "Reports",
+                currentRoute = Routes.REPORTS,
+                onNavigate = openTab,
+                onLogout = onLogout
+            ) { padding ->
+                ReportsScreen(
+                    factory = factory,
+                    contentPadding = padding,
+                    onOpenWeek = { weekStart ->
+                        navController.navigate(Routes.reportDetail(weekStart))
+                    }
+                )
+            }
+        }
+
+        composable(
+            route = Routes.REPORT_DETAIL,
+            arguments = listOf(navArgument("weekStart") { type = NavType.StringType })
+        ) { entry ->
+            ReportDetailScreen(
+                factory = factory,
+                weekStart = entry.arguments?.getString("weekStart").orEmpty(),
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Routes.PROFILE) {
+            AuthenticatedScaffold(
+                title = "Profile",
+                currentRoute = Routes.PROFILE,
+                onNavigate = openTab,
+                onLogout = onLogout
+            ) { padding ->
+                ProfileScreen(
+                    factory = factory,
+                    contentPadding = padding,
+                    onLoggedOut = {
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
                     }
                 )
             }

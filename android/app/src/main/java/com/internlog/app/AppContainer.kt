@@ -8,13 +8,14 @@ import com.internlog.app.data.DataStoreSessionStore
 import com.internlog.app.data.JournalRepository
 import com.internlog.app.data.LogRepository
 import com.internlog.app.data.ProfileRepository
+import com.internlog.app.data.ReportPdfStore
 import com.internlog.app.data.ReportRepository
 import com.internlog.app.data.SessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val sessionManager = SessionManager(DataStoreSessionStore(context), applicationScope)
@@ -33,4 +34,5 @@ class AppContainer(context: Context) {
     val logRepository: LogRepository by lazy { LogRepository(api) }
     val journalRepository: JournalRepository by lazy { JournalRepository(api) }
     val reportRepository: ReportRepository by lazy { ReportRepository(api) }
+    val reportPdfStore: ReportPdfStore by lazy { ReportPdfStore(context) }
 }
