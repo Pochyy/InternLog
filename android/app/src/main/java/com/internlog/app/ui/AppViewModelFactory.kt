@@ -9,6 +9,8 @@ import com.internlog.app.ui.auth.LoginViewModel
 import com.internlog.app.ui.auth.RegisterViewModel
 import com.internlog.app.ui.auth.ResetPasswordViewModel
 import com.internlog.app.ui.dashboard.DashboardViewModel
+import com.internlog.app.ui.setup.OjtSetupViewModel
+import com.internlog.app.ui.timelogs.TimeLogsViewModel
 
 /**
  * One factory for every ViewModel so screens never construct repositories themselves.
@@ -19,4 +21,6 @@ fun appViewModelFactory(container: AppContainer): ViewModelProvider.Factory = vi
     initializer { ForgotPasswordViewModel(container.authRepository) }
     initializer { ResetPasswordViewModel(container.authRepository) }
     initializer { DashboardViewModel(container.authRepository, container.logRepository) }
+    initializer { OjtSetupViewModel(container.profileRepository) }
+    initializer { TimeLogsViewModel(container.logRepository) }
 }
