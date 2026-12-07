@@ -123,7 +123,7 @@ The system is intentionally scoped to a single role. Coordinator, supervisor, an
 - Kotlin 2.2.21 + Jetpack Compose; package `com.internlog.app`; minSdk 26, targetSdk 36.
 - Email/password auth, dashboard with progress/forecast, OJT setup/edit, time logs with history edit/delete, journals with editable AI draft, profile + password rotation, weekly reports with PDF share.
 - Retrofit/OkHttp networking, DataStore session, automatic 401 sign-out, and debug-only path/status logging.
-- Native Google Sign-In is gated on an Android OAuth client ID; the button is hidden until the public ID is configured.
+- Native Google Sign-In is gated on an Android OAuth client ID. The Android client ID is now verified and configured (backend `.env` + `android/local.properties`); the Credential Manager flow itself is not implemented yet, so the button stays hidden pending approval.
 
 ### 2.5 Deferred Hardening (not part of this increment)
 
@@ -511,7 +511,7 @@ The seed also creates 15 completed demo time logs totaling 120 hours and three d
 | 4 | Brevo unlogged-day and pending-report reminders | Complete; `ENABLE_REMINDERS=false` locally |
 | 4 | Google OAuth 2.0 web sign-in | Complete; live check blocked by Google's sign-in prompt |
 | 4 | Android student-workflow client | Complete (email/password) |
-| 4 | Android Google Sign-In | Pending: no Android OAuth client ID |
+| 4 | Android Google Sign-In | Client ID verified/configured; Credential Manager flow pending approval |
 | 4 | Increment 4 status report | `docs/Remaining-Features-Report.md` |
 
 ---

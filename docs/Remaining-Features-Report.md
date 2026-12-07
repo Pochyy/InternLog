@@ -22,7 +22,7 @@
 | FR-5.5 | Scheduler and safe manual trigger | Complete | 15-minute scheduler, `ENABLE_REMINDERS` gate, 401/403 tests |
 | FR-1.1 | Google OAuth 2.0 | Complete (web); live login blocked at Google prompt | OAuth URL, code exchange, audience, linking tests |
 | Android | Auth, dashboard, OJT setup, time logs, journals + AI, profile, reports + PDF | Complete | 15 JVM + 15 instrumented tests; emulator walkthrough |
-| Android Google | Native Google Sign-In | **Pending** — no Android OAuth client ID | Button hidden; backend ID-token path tested |
+| Android Google | Native Google Sign-In | Client ID verified/configured; Credential Manager flow **pending approval** | Button hidden; backend ID-token path implemented and tested |
 
 ---
 
@@ -115,17 +115,17 @@ No real provider key, token, or client secret appears in this report or the repo
 
 ## 6. Pending External Configuration
 
-**Android Google Sign-In** requires an Android OAuth client for:
+**Android Google Sign-In — update 2026-12-07**
 
-- Package: `com.internlog.app`
-- Debug SHA-1: `7B:AB:AC:8D:B4:C8:9B:A0:E8:FC:E8:DF:9E:BF:F4:8E:A3:BD:08:D8`
+The Android OAuth client ID was verified (72 characters, `*.apps.googleusercontent.com`) and is now configured in:
 
-Then set the public ID in both places:
+1. `backend/.env` → `GOOGLE_ANDROID_CLIENT_ID` (running backend restarted and verified: the Android path returns `401 Invalid Google credential` for a bad token, not `503`)
+2. `android/local.properties` → `google.android.client.id` (matches the backend value)
+3. `android/local.properties` → `google.android.serverClientId` (public web client ID)
 
-1. `backend/.env` → `GOOGLE_ANDROID_CLIENT_ID`
-2. `android/local.properties` → `google.android.client.id`
+The debug BuildConfig now contains both non-blank client IDs. The backend `id_token` endpoint accepts the Android and web audiences.
 
-`google.android.serverClientId` must contain the public **web** client ID. Until all three are present, the Android Google button stays hidden; email/password remains fully functional, and the backend `id_token` endpoint is implemented and tested.
+**Still pending approval:** the Android Credential Manager UI flow is not implemented, so the Google button remains hidden. Implementing it also needs a Play-enabled device/emulator for a live check; the installed AOSP image has no Play Services.
 
 **Google web live login** reached Google's sign-in prompt but could not complete because the automation browser had no signed-in Google account. The consent URL, state, redirect URI, callback error handling, code exchange, and account linking are implemented and covered by mocked tests.
 
@@ -134,7 +134,7 @@ Then set the public ID in both places:
 ## 7. Known Limitations
 
 - Google web live login is not proven end to end on this machine (requires an interactive Google account).
-- Android Google Sign-In is pending the Android OAuth client and requires a Play-enabled device/emulator for a live check.
+- Android Google Sign-In: the client ID is verified/configured, but the Credential Manager UI flow is not implemented (button hidden) and a live check requires a Play-enabled device/emulator.
 - Only one Android OS configuration (API 36 AOSP) is available.
 - Reminders are disabled locally; scheduled delivery was verified through tests, not live ticks.
 - Demo database drift: existing local data had no logs in `2026-11-23`..`2026-11-29`, so that week correctly reported 0.0 h.

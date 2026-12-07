@@ -241,7 +241,7 @@ Increment 4 is implemented, merged into `develop`, tested, and live-verified to 
 7. Add multi-instance scheduler locking if the API is ever scaled horizontally.
 
 ### 5.3 Pending External Configuration
-* **Android Google Sign-In:** requires an Android OAuth client for package `com.internlog.app` and debug SHA-1 `7B:AB:AC:8D:B4:C8:9B:A0:E8:FC:E8:DF:9E:BF:F4:8E:A3:BD:08:D8`. Add the public ID to `GOOGLE_ANDROID_CLIENT_ID` in `backend/.env` and `google.android.client.id` in `android/local.properties`. The button is hidden until both are present and `google.android.serverClientId` (the web client ID) is set.
+* **Android Google Sign-In:** the Android OAuth client ID was verified on 2026-12-07 (72 chars, `*.apps.googleusercontent.com`) and is configured in `backend/.env` (`GOOGLE_ANDROID_CLIENT_ID`) and `android/local.properties` (`google.android.client.id`). `google.android.serverClientId` is set to the public web client ID. The backend `id_token` path is implemented and accepts Android/web audiences. **Still pending:** the Credential Manager UI flow is not implemented, so the Android button stays hidden. Implementing it needs approval and a Play-enabled device/emulator for a live check (the installed AOSP image has no Play Services).
 * **Google web live login:** the consent screen is reachable; completing it needs a signed-in Google account in the test browser.
 * **Second Android OS configuration:** only the API 36 AVD exists; no second image was downloaded.
 

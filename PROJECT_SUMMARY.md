@@ -538,7 +538,7 @@ Current suites: **72 backend tests**, **3 frontend tests**, **15 Android JVM tes
 - Android on the API 36 emulator: login, dashboard, OJT setup edit, time in/out, history edit/delete, journal create/search/date filter/AI draft/save/delete, profile save, reports detail/save, PDF share sheet.
 - Android AI was verified through the real backend paired with a local Gemini-compatible mock.
 - Google web live sign-in reached Google's consent screen but could not complete because the automation browser has no signed-in Google account; callback error states were verified and automated tests mock Google endpoints.
-- Android Google Sign-In is pending an Android OAuth client ID; the button is hidden until configured.
+- The Android OAuth client ID is verified and configured in `backend/.env` and `android/local.properties`. The backend accepts Android ID tokens; the Credential Manager UI flow is not implemented yet, so the Android Google button remains hidden pending approval.
 
 ---
 
@@ -562,7 +562,7 @@ Current suites: **72 backend tests**, **3 frontend tests**, **15 Android JVM tes
 | 4 | Brevo reminders with duplicate prevention | Complete; disabled locally |
 | 4 | Google OAuth 2.0 web sign-in | Complete; live check blocked at Google sign-in |
 | 4 | Android client (student workflow) | Complete |
-| 4 | Android Google Sign-In | Pending: Android OAuth client ID not provided |
+| 4 | Android Google Sign-In | Client ID verified/configured; Credential Manager flow pending approval |
 | 4 | Increment 4 status report | `docs/Remaining-Features-Report.md` |
 | Next | Hardening increment | Deferred; see README §2.5 |
 

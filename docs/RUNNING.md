@@ -202,11 +202,13 @@ The available AVD `yt2mp3` is API 36 (`android-36/default`, x86_64). The `defaul
 
 ### 6.4 Android Google Sign-In gate
 
-The button appears only when all three are non-blank:
+All three values are now verified/configured locally:
 
-- `GOOGLE_ANDROID_CLIENT_ID` in `backend/.env`
+- `GOOGLE_ANDROID_CLIENT_ID` in `backend/.env` (verified 2026-12-07)
 - `google.android.client.id` in `android/local.properties`
-- `google.android.serverClientId` in `android/local.properties`
+- `google.android.serverClientId` in `android/local.properties` (public web client ID)
+
+The backend `id_token` endpoint is implemented and accepts Android/web audiences. The Android **Credential Manager UI flow is not implemented yet**, so the Google button remains hidden until that work is approved. A live check also needs a Play-enabled device or emulator; the installed `android-36/default` image has no Google Play Services.
 
 Until then, email/password works and the backend ID-token endpoint stays covered by tests.
 
