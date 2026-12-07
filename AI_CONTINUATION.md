@@ -125,7 +125,7 @@
   * `weekly_reports` table and index; `reportRoutes`/`reportController`; `reportService` (Monday week blocks, completed-log totals, journal rows, upsert, immutable week on update); `pdfService` (A4 PDF via PDFKit, ASCII-safe text, page numbers); `geminiService` refactored into shared `callGemini` plus weekly summary prompt; default model now `gemini-3.5-flash-lite`; CORS exposes `Content-Disposition`.
   * `notification_logs` table and index; `emailService` (Brevo HTTP client, 10s timeout, controlled errors); `reminderService` (unlogged-day and pending weekly report checks, dedupe/retry, 15-minute scheduler gated by `ENABLE_REMINDERS`); `reminderRoutes`/`reminderController` self-scoped manual trigger.
   * Google identity migration (`users.google_id` + partial unique index); `googleAuthService` (signed 10-minute state, authorization-code exchange, tokeninfo verification, web + Android audiences); `GET /auth/google/url`, `POST /auth/google`; one-time verified-email linking; Google-only accounts use an unusable random password hash.
-  * Tests: `reports.test.js`, `reminders.test.js`, `googleAuth.test.js`. Backend suite is 72 tests.
+  * Tests: `reports.test.js`, `reminders.test.js`, `googleAuth.test.js`. Backend suite was 72 tests at the end of this session (80 after hardening).
 * **Web additions:**
   * `/reports` page with week selector, daily table, journal excerpts, editable summary, AI draft notice, save/update, and PDF download via `downloadFile`; navbar pill and protected route.
   * Google callback page, `loginWithGoogle` in `AuthContext`, `Continue with Google` on Login/Register, `.env.local` carries only the public `VITE_GOOGLE_CLIENT_ID`.
@@ -154,6 +154,18 @@
 * **Live verification (physical device):** Galaxy S23 Ultra `SM-S918B`, Android 16 (SDK 36), Play Services 26.48.31. USB reverse mapped `127.0.0.1:5000`; the debug app used `http://127.0.0.1:5000/api`. Google sign-in with `fropachino@gmail.com` created exactly one Google-only student, returned to the dashboard, and logged `POST /api/auth/google -> 200` plus `GET /api/auth/me -> 200`. A second sign-in reused the same user (1 matching row, 1 distinct `google_id`, total users unchanged at 6). Password login for the Google-only account returns `401`.
 * **Tests:** 16 JVM (added the Google exchange repository test) and 16 instrumented Compose (added the Google button callback test) passing on the phone; backend remains 72 and frontend 3.
 * **Caveat:** the API 36 AOSP emulator cannot complete Credential Manager (no Play Services). Phone testing requires `internlog.apiBaseUrl=http://127.0.0.1:5000/api` plus `adb reverse tcp:5000 tcp:5000`; `local.properties` stays ignored.
+
+### Session 8: Hardening Increment
+* **Timestamp:** 2026-12-07
+* **Branch:** `feature/hardening` → merged into `develop`; `main` untouched.
+* **CORS and rate limits:** `CORS_ORIGINS` allowlist; per-IP fixed-window limiters on `/api` (`GLOBAL_RATE_LIMIT_MAX`, default 1200/15 min) and `/api/auth` (`AUTH_RATE_LIMIT_MAX`, default 100/15 min) with `429` + `Retry-After`; optional `TRUST_PROXY`.
+* **Transactions/persistence:** `transaction()` helper (`BEGIN`/`COMMIT`/`ROLLBACK`, nested joins, synchronous only); persistence deferred to commit; atomic temp-file rename with direct-write fallback; log/profile/auth multi-writes wrapped.
+* **Token versions and cleanup:** `users.token_version` migration + JWT claim; password change/reset increment it; auth middleware rejects older versions; `revoked_tokens.expires_at`; cleanup at startup and every 6 hours; legacy rows pruned after 7 days.
+* **Pagination:** `page`/`limit` on `/logs`, `/journals`, `/reports/weeks`; `pagination` metadata; web and Android load-more; invalid limits return `400`.
+* **Scheduler locking:** atomic filesystem lock per reminder date (`schedulerLockService`), kept for `SCHEDULER_LOCK_TTL_MINUTES` (default 120) after success, released on failure.
+* **Android release:** optional signing from ignored `android/keystore.properties`; release manifest `usesCleartextTraffic=false` + system-only network config; `keystore.properties.example`; `assembleRelease` verified.
+* **Tests:** new `backend/tests/hardening.test.js` (8 tests). Totals: 80 backend, 3 frontend, 16 Android JVM, 16 instrumented. Smoke-checked CORS and pagination on the running backend.
+* **Residual risk:** `sql.js` remains single-writer; the scheduler lock only coordinates same-host processes. Release signing needs a real keystore; per-process rate limiters do not share state.
 
 ---
 
@@ -197,11 +209,11 @@
 The database is defined in `backend/src/config/db.js`. `DB_PATH` is environment-configurable for tests, and `SEED_DEMO=false` disables the demo seed.
 
 1. **`users` Table:**
-   * Columns: `user_id` (TEXT PK), `google_id` (TEXT UNIQUE), `email` (TEXT UNIQUE NOT NULL), `full_name` (TEXT NOT NULL), `password_hash` (TEXT NOT NULL), `role` (TEXT DEFAULT 'student'), `profile_picture_url` (TEXT), `student_id_number` (TEXT), `contact_number` (TEXT), `academic_program` (TEXT), `created_at` (TEXT NOT NULL), `updated_at` (TEXT), `last_login_at` (TEXT).
+   * Columns: `user_id` (TEXT PK), `google_id` (TEXT UNIQUE), `email` (TEXT UNIQUE NOT NULL), `full_name` (TEXT NOT NULL), `password_hash` (TEXT NOT NULL), `role` (TEXT DEFAULT 'student'), `profile_picture_url` (TEXT), `student_id_number` (TEXT), `contact_number` (TEXT), `academic_program` (TEXT), `created_at` (TEXT NOT NULL), `updated_at` (TEXT), `last_login_at` (TEXT), `token_version` (INTEGER DEFAULT 0).
 2. **`ojt_profiles` Table:**
    * Columns: `profile_id` (TEXT PK), `user_id` (TEXT UNIQUE FK -> users), `company_name` (TEXT NOT NULL), `required_hours` (REAL DEFAULT 300), `rendered_hours` (REAL DEFAULT 0, cache), `start_date` (TEXT NOT NULL), `working_days` (TEXT NOT NULL), `estimated_completion_date` (TEXT, cache), `updated_at` (TEXT NOT NULL).
 3. **`revoked_tokens` Table:**
-   * Columns: `token` (TEXT PK), `revoked_at` (TEXT NOT NULL).
+   * Columns: `token` (TEXT PK), `revoked_at` (TEXT NOT NULL), `expires_at` (TEXT). Cleanup prunes rows after their JWT expiry.
 4. **`password_reset_tokens` Table:**
    * Columns: `reset_id` (TEXT PK), `user_id` (TEXT FK -> users), `token_hash` (TEXT UNIQUE NOT NULL), `expires_at` (TEXT NOT NULL), `used_at` (TEXT), `created_at` (TEXT NOT NULL).
 5. **`daily_time_logs` Table:**
@@ -228,6 +240,10 @@ Shared services:
 * `backend/src/services/emailService.js` — Brevo client with controlled failures.
 * `backend/src/services/reminderService.js` — reminder checks, notification logs, scheduler.
 * `backend/src/services/googleAuthService.js` — OAuth URL, state, code exchange, ID token verification.
+* `backend/src/services/schedulerLockService.js` — atomic file lock for scheduled reminder runs.
+* `backend/src/services/tokenCleanupService.js` — periodic revoked-token pruning.
+* `backend/src/middleware/rateLimit.js` — per-IP fixed-window limiters.
+* `backend/src/utils/pagination.js` — page/limit parsing and metadata.
 
 ---
 
@@ -241,16 +257,18 @@ Increment 4 is implemented, merged into `develop`, tested, and live-verified to 
 * Brevo reminders with duplicate prevention, retryable failures, scheduler, and a safe manual trigger.
 * Google OAuth web sign-in plus the Android ID-token backend path.
 * Android client covering auth, dashboard, OJT setup, time logs, journals + AI, profile, reports, and PDF share.
-* Regression coverage for Increments 1–3 plus the new report, reminder, and Google suites. Final totals: 72 backend, 3 frontend, 16 Android JVM, and 16 instrumented Compose tests.
+* Regression coverage for Increments 1–3 plus the new report, reminder, Google, and hardening suites. Final totals: 80 backend, 3 frontend, 16 Android JVM, and 16 instrumented Compose tests.
 
-### 5.2 Next Increment: Hardening (do not mix with features)
-1. Restrict CORS to the configured frontend origin.
-2. Refactor `sql.js` writes into transactions with atomic persistence.
-3. Add pagination to logs, journals, and report lists.
-4. Add `token_version` claims and clean revoked tokens.
-5. Add general API rate limiting.
-6. Harden Android release signing and network configuration.
-7. Add multi-instance scheduler locking if the API is ever scaled horizontally.
+### 5.2 Hardening (completed)
+1. CORS allowlist — done (`CORS_ORIGINS`).
+2. `sql.js` transactions + atomic persistence — done.
+3. Pagination for logs, journals, and report weeks — done (API + web/Android load-more).
+4. `token_version` revocation + revoked-token cleanup — done.
+5. General API rate limiting — done (`/api` + `/api/auth`).
+6. Android release signing + network hardening — done (keystore input + cleartext-off release manifest).
+7. Scheduler locking — done via atomic file lock.
+
+Operational follow-ups: configure `CORS_ORIGINS` for the deployed origin, tune rate limits, provide a release keystore, and keep the API single-writer unless the database is moved to a shared server.
 
 ### 5.3 Pending External Configuration
 * **Android Google Sign-In: complete.** The client ID is verified and configured in `backend/.env` and `android/local.properties`; the Credential Manager flow is implemented and was live-verified on a physical Galaxy S23 Ultra (Android 16, Play Services) with `fropachino@gmail.com`. The API 36 AOSP emulator still cannot complete Credential Manager because it has no Play Services.

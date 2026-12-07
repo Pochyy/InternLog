@@ -104,6 +104,12 @@ GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:5173/auth/google/callback
 GOOGLE_ANDROID_CLIENT_ID=
+
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+GLOBAL_RATE_LIMIT_MAX=1200
+AUTH_RATE_LIMIT_MAX=100
+TRUST_PROXY=false
+SCHEDULER_LOCK_TTL_MINUTES=120
 ```
 
 | Variable | Purpose | Default / notes |
@@ -123,6 +129,11 @@ GOOGLE_ANDROID_CLIENT_ID=
 | `GOOGLE_CLIENT_ID` / `_SECRET` | Web OAuth client | Needed for web Google sign-in |
 | `GOOGLE_REDIRECT_URI` | Registered callback | Must match Google Console exactly |
 | `GOOGLE_ANDROID_CLIENT_ID` | Android OAuth client | Gate for the Android Google button |
+| `CORS_ORIGINS` | Browser origins allowed by CORS | Comma-separated; default localhost + 127.0.0.1 |
+| `GLOBAL_RATE_LIMIT_MAX` | Requests per IP per 15 min on `/api` | Default `1200` |
+| `AUTH_RATE_LIMIT_MAX` | Requests per IP per 15 min on `/api/auth` | Default `100` |
+| `TRUST_PROXY` | Trust one reverse-proxy hop | Keep `false` locally |
+| `SCHEDULER_LOCK_TTL_MINUTES` | Scheduler lock lifetime | Default `120` |
 
 **Brevo free tier:** 300 emails/day. Automated tests use a local HTTP mock; keep live sends to explicit verification runs. `ENABLE_REMINDERS=false` means no scheduled sends.
 
@@ -200,7 +211,11 @@ Launch: `com.internlog.app/.MainActivity`.
 
 The available AVD `yt2mp3` is API 36 (`android-36/default`, x86_64). The `default` image is AOSP and has **no Google Play Services**, so native Google Sign-In cannot complete there even with client IDs.
 
-### 6.4 Android Google Sign-In gate
+### 6.4 Release signing
+
+Debug builds use the local debug keystore. Release builds are signed only when `android/keystore.properties` exists with all four values; copy `android/keystore.properties.example`. The file and any keystore are ignored by git. Release builds disable cleartext traffic and use a system-only trust config.
+
+### 6.5 Android Google Sign-In gate
 
 All three values are now verified/configured locally:
 
@@ -221,7 +236,7 @@ cd backend
 npm test
 ```
 
-Backend: **72 tests** (date/time, Increment 3, regression, seed, reports, reminders, Google auth).
+Backend: **80 tests** (date/time, Increment 3, regression, seed, reports, reminders, Google auth, hardening).
 
 ```powershell
 cd frontend
@@ -238,6 +253,13 @@ cd android
 ```
 
 Android: **16 JVM tests** and **16 instrumented Compose tests**.
+
+Hardening smoke checks:
+
+```powershell
+# CORS + pagination (after login)
+Invoke-RestMethod -Uri "http://localhost:5000/api/logs?limit=2&page=1" -Headers @{ Authorization = "Bearer $TOKEN" }
+```
 
 Every integration test uses a local mock: Gemini HTTP server, Brevo HTTP server, and Google token/tokeninfo endpoints. No test calls a real provider.
 
@@ -311,6 +333,14 @@ The redirect URI in Google Console must exactly match `GOOGLE_REDIRECT_URI`.
 - Emulator: `http://10.0.2.2:5000/api`
 - Physical device: machine LAN IP + `/api`
 - Confirm the backend is running and the debug build is installed.
+
+### API returns 429
+
+You hit a rate limit. Wait for `Retry-After` seconds, or raise `GLOBAL_RATE_LIMIT_MAX` / `AUTH_RATE_LIMIT_MAX` locally.
+
+### Browser reports a CORS error
+
+Add the frontend origin to `CORS_ORIGINS` and restart the backend.
 
 ### Android PDF share does nothing
 
