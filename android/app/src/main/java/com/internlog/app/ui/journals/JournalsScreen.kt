@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,7 +39,8 @@ data class JournalsActions(
     val onApplyFilters: () -> Unit = {},
     val onClearFilters: () -> Unit = {},
     val onNewEntry: () -> Unit = {},
-    val onEditEntry: (String) -> Unit = {}
+    val onEditEntry: (String) -> Unit = {},
+    val onLoadMore: () -> Unit = {}
 )
 
 @Composable
@@ -66,7 +68,8 @@ fun JournalsScreen(
             onApplyFilters = viewModel::applyFilters,
             onClearFilters = viewModel::clearFilters,
             onNewEntry = onNewEntry,
-            onEditEntry = onEditEntry
+            onEditEntry = onEditEntry,
+            onLoadMore = viewModel::loadMore
         )
     )
 }
@@ -191,6 +194,16 @@ fun JournalsContent(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        if (state.hasMore) {
+            OutlinedButton(
+                onClick = actions.onLoadMore,
+                enabled = !state.isLoadingMore,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (state.isLoadingMore) "Loading..." else "Load More Entries")
+            }
         }
     }
 }

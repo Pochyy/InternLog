@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { queryOne, queryAll, execute } = require('../config/db');
 const { getDateInTimeZone, isValidDateString } = require('../utils/dateTime');
 const { escapeLike } = require('../utils/validation');
+const { parsePagination, buildPagination } = require('../utils/pagination');
 const { GeminiError, checkRateLimit, polishJournal } = require('../services/geminiService');
 
 const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Manila';
@@ -112,22 +113,32 @@ function listJournals(req, res) {
       });
     }
 
-    let sql = 'SELECT * FROM journal_entries WHERE user_id = ?';
+    let pagination;
+    try {
+      pagination = parsePagination(req.query);
+    } catch (error) {
+      if (error instanceof RangeError) {
+        return res.status(400).json({ success: false, message: error.message });
+      }
+      throw error;
+    }
+
+    let where = 'WHERE user_id = ?';
     const params = [userId];
 
     if (from) {
-      sql += ' AND entry_date >= ?';
+      where += ' AND entry_date >= ?';
       params.push(from);
     }
 
     if (to) {
-      sql += ' AND entry_date <= ?';
+      where += ' AND entry_date <= ?';
       params.push(to);
     }
 
     if (query) {
       const like = `%${escapeLike(query)}%`;
-      sql += ` AND (
+      where += ` AND (
         raw_notes LIKE ? ESCAPE '\\'
         OR polished_content LIKE ? ESCAPE '\\'
         OR skills_learned LIKE ? ESCAPE '\\'
@@ -136,14 +147,20 @@ function listJournals(req, res) {
       params.push(like, like, like, like);
     }
 
-    sql += ' ORDER BY entry_date DESC, updated_at DESC LIMIT 200';
-
-    const rows = queryAll(sql, params);
+    const totalRow = queryOne(`SELECT COUNT(*) AS count FROM journal_entries ${where}`, params);
+    const rows = queryAll(
+      `SELECT * FROM journal_entries ${where}
+       ORDER BY entry_date DESC, updated_at DESC
+       LIMIT ? OFFSET ?`,
+      [...params, pagination.limit, pagination.offset]
+    );
+    const total = Number(totalRow?.count || 0);
 
     return res.status(200).json({
       success: true,
       data: {
-        journals: rows.map(serializeJournal)
+        journals: rows.map(serializeJournal),
+        pagination: buildPagination(pagination.page, pagination.limit, total)
       }
     });
   } catch (error) {

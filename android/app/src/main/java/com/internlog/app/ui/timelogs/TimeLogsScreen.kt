@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,7 +50,8 @@ data class TimeLogsActions(
     val onApplyFilters: () -> Unit = {},
     val onUpdateLog: (String, String, String, String?, String) -> Unit = { _, _, _, _, _ -> },
     val onDeleteLog: (LogDto) -> Unit = {},
-    val onOpenOjtSetup: () -> Unit = {}
+    val onOpenOjtSetup: () -> Unit = {},
+    val onLoadMore: () -> Unit = {}
 )
 
 @Composable
@@ -76,7 +78,8 @@ fun TimeLogsScreen(
             onApplyFilters = viewModel::refresh,
             onUpdateLog = viewModel::updateLog,
             onDeleteLog = { log -> viewModel.deleteLog(log.logId) },
-            onOpenOjtSetup = onOpenOjtSetup
+            onOpenOjtSetup = onOpenOjtSetup,
+            onLoadMore = viewModel::loadMore
         )
     )
 }
@@ -261,6 +264,16 @@ fun TimeLogsContent(
                     onDelete = { deletingLog = log }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (state.hasMore) {
+                OutlinedButton(
+                    onClick = actions.onLoadMore,
+                    enabled = !state.isLoadingMore,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (state.isLoadingMore) "Loading..." else "Load More Logs")
+                }
             }
         }
     }

@@ -7,8 +7,14 @@ class LogRepository(private val api: ApiService) {
     suspend fun summary(): Result<MetricsDto> =
         safeApiCall { api.logSummary() }.mapSuspend { it.requireData() }
 
-    suspend fun list(from: String? = null, to: String? = null): Result<LogsData> =
-        safeApiCall { api.listLogs(from = from, to = to) }.mapSuspend { it.requireData() }
+    suspend fun list(
+        from: String? = null,
+        to: String? = null,
+        page: Int = 1,
+        limit: Int = 50
+    ): Result<LogsData> =
+        safeApiCall { api.listLogs(from = from, to = to, page = page, limit = limit) }
+            .mapSuspend { it.requireData() }
 
     suspend fun timeIn(logDate: String, timeIn: String, breakMinutes: Int): Result<LogMutationData> =
         safeApiCall {

@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { queryOne, execute } = require('../config/db');
+const { queryOne, execute, transaction } = require('../config/db');
 const { DAY_NAMES, isValidDateString } = require('../utils/dateTime');
 const { getMetrics, recalculateProfileCache } = require('../services/metricsService');
 
@@ -105,32 +105,34 @@ function upsertProfile(req, res) {
     const existing = queryOne('SELECT * FROM ojt_profiles WHERE user_id = ?', [userId]);
     const now = new Date().toISOString();
 
-    if (existing) {
-      execute(
-        `UPDATE ojt_profiles
-         SET company_name = ?, required_hours = ?, start_date = ?, working_days = ?, updated_at = ?
-         WHERE user_id = ?`,
-        [trimmedCompany, parsedHours, start_date, workingDaysStr, now, userId]
-      );
-    } else {
-      execute(
-        `INSERT INTO ojt_profiles (
-           profile_id, user_id, company_name, required_hours, rendered_hours,
-           start_date, working_days, estimated_completion_date, updated_at
-         ) VALUES (?, ?, ?, ?, 0, ?, ?, NULL, ?)`,
-        [
-          crypto.randomUUID(),
-          userId,
-          trimmedCompany,
-          parsedHours,
-          start_date,
-          workingDaysStr,
-          now
-        ]
-      );
-    }
+    transaction(() => {
+      if (existing) {
+        execute(
+          `UPDATE ojt_profiles
+           SET company_name = ?, required_hours = ?, start_date = ?, working_days = ?, updated_at = ?
+           WHERE user_id = ?`,
+          [trimmedCompany, parsedHours, start_date, workingDaysStr, now, userId]
+        );
+      } else {
+        execute(
+          `INSERT INTO ojt_profiles (
+             profile_id, user_id, company_name, required_hours, rendered_hours,
+             start_date, working_days, estimated_completion_date, updated_at
+           ) VALUES (?, ?, ?, ?, 0, ?, ?, NULL, ?)`,
+          [
+            crypto.randomUUID(),
+            userId,
+            trimmedCompany,
+            parsedHours,
+            start_date,
+            workingDaysStr,
+            now
+          ]
+        );
+      }
 
-    recalculateProfileCache(userId);
+      recalculateProfileCache(userId);
+    });
 
     const updatedProfile = queryOne('SELECT * FROM ojt_profiles WHERE user_id = ?', [userId]);
     const metrics = getMetrics(userId);

@@ -11,6 +11,7 @@ const {
 } = require('../services/reportService');
 const { renderWeeklyReportPdf } = require('../services/pdfService');
 const { getDateInTimeZone } = require('../utils/dateTime');
+const { parsePagination } = require('../utils/pagination');
 
 const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Manila';
 
@@ -45,7 +46,17 @@ function handleError(error, res, logLabel) {
 
 function listWeeks(req, res) {
   try {
-    const data = listReportWeeks(req.user.user_id, todayString());
+    let pagination;
+    try {
+      pagination = parsePagination(req.query, { defaultLimit: 100 });
+    } catch (error) {
+      if (error instanceof RangeError) {
+        return res.status(400).json({ success: false, message: error.message });
+      }
+      throw error;
+    }
+
+    const data = listReportWeeks(req.user.user_id, todayString(), pagination);
     return res.status(200).json({ success: true, data });
   } catch (error) {
     return handleError(error, res, 'List report weeks error');

@@ -219,10 +219,20 @@ data class TodayData(
 )
 
 @Serializable
+data class PaginationDto(
+    val page: Int = 1,
+    val limit: Int = 50,
+    val total: Int = 0,
+    @SerialName("total_pages") val totalPages: Int = 1,
+    @SerialName("has_more") val hasMore: Boolean = false
+)
+
+@Serializable
 data class LogsData(
     val logs: List<LogDto> = emptyList(),
     val summary: MetricsDto? = null,
-    @SerialName("filtered_hours") val filteredHours: Double = 0.0
+    @SerialName("filtered_hours") val filteredHours: Double = 0.0,
+    val pagination: PaginationDto? = null
 )
 
 @Serializable
@@ -245,7 +255,10 @@ data class JournalDto(
 )
 
 @Serializable
-data class JournalsData(val journals: List<JournalDto> = emptyList())
+data class JournalsData(
+    val journals: List<JournalDto> = emptyList(),
+    val pagination: PaginationDto? = null
+)
 
 @Serializable
 data class JournalData(val journal: JournalDto)

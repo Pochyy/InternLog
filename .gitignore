@@ -45,3 +45,6 @@ android/local.properties
 *.keystore
 *.apk
 *.aab
+
+# Android release signing configuration (keystores themselves are ignored above)
+android/keystore.properties

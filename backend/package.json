@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/dateTime.test.js tests/increment3.test.js tests/regression.test.js tests/seed.test.js tests/reports.test.js tests/reminders.test.js tests/googleAuth.test.js"
+    "test": "node --test tests/dateTime.test.js tests/increment3.test.js tests/regression.test.js tests/seed.test.js tests/reports.test.js tests/reminders.test.js tests/googleAuth.test.js tests/hardening.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const { queryOne, execute } = require('../config/db');
+const { queryOne, execute, transaction } = require('../config/db');
 const { JWT_SECRET } = require('../middleware/auth');
 const { getMetrics } = require('../services/metricsService');
 const {
@@ -17,6 +17,42 @@ const {
 } = require('../services/googleAuthService');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Issues a session JWT carrying the user's token version. Bumping token_version
+ * invalidates every token issued earlier for that account.
+ */
+function issueSessionToken(user) {
+  return jwt.sign(
+    {
+      user_id: user.user_id,
+      email: user.email,
+      role: user.role,
+      token_version: Number(user.token_version || 0)
+    },
+    JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRES_IN || '24h', jwtid: crypto.randomUUID() }
+  );
+}
+
+/**
+ * Records a revoked token together with its natural expiry so cleanup can prune it.
+ */
+function revokeToken(token, revokedAt) {
+  const existing = queryOne('SELECT token FROM revoked_tokens WHERE token = ?', [token]);
+  if (existing) return;
+
+  const decoded = jwt.decode(token);
+  const expiresAt =
+    decoded && decoded.exp
+      ? new Date(decoded.exp * 1000).toISOString()
+      : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+  execute(
+    'INSERT INTO revoked_tokens (token, revoked_at, expires_at) VALUES (?, ?, ?)',
+    [token, revokedAt, expiresAt]
+  );
+}
 
 function attachLiveMetrics(profile, userId) {
   if (!profile) return null;
@@ -102,11 +138,12 @@ async function register(req, res) {
     );
 
     // 6. Generate JWT session token with unique jti
-    const token = jwt.sign(
-      { user_id: userId, email: trimmedEmail, role },
-      JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '24h', jwtid: crypto.randomUUID() }
-    );
+    const token = issueSessionToken({
+      user_id: userId,
+      email: trimmedEmail,
+      role,
+      token_version: 0
+    });
 
     return res.status(201).json({
       success: true,
@@ -157,7 +194,8 @@ async function login(req, res) {
 
     const user = queryOne(
       `SELECT user_id, email, full_name, password_hash, role, profile_picture_url,
-              student_id_number, contact_number, academic_program, created_at, updated_at
+              student_id_number, contact_number, academic_program, created_at, updated_at,
+              token_version
        FROM users WHERE LOWER(email) = ?`,
       [trimmedEmail]
     );
@@ -182,11 +220,7 @@ async function login(req, res) {
 
     const ojtProfile = queryOne('SELECT * FROM ojt_profiles WHERE user_id = ?', [user.user_id]);
 
-    const token = jwt.sign(
-      { user_id: user.user_id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '24h', jwtid: crypto.randomUUID() }
-    );
+    const token = issueSessionToken(user);
 
     return res.status(200).json({
       success: true,
@@ -226,13 +260,7 @@ function logout(req, res) {
   try {
     const token = req.token;
     if (token) {
-      const existing = queryOne('SELECT token FROM revoked_tokens WHERE token = ?', [token]);
-      if (!existing) {
-        execute('INSERT INTO revoked_tokens (token, revoked_at) VALUES (?, ?)', [
-          token,
-          new Date().toISOString()
-        ]);
-      }
+      revokeToken(token, new Date().toISOString());
     }
 
     return res.status(200).json({
@@ -343,27 +371,29 @@ async function changePassword(req, res) {
     const newPasswordHash = await bcrypt.hash(String(new_password), salt);
     const now = new Date().toISOString();
 
-    execute('UPDATE users SET password_hash = ?, updated_at = ? WHERE user_id = ?', [
-      newPasswordHash,
-      now,
-      userId
-    ]);
+    // 5. Rotate every prior session by bumping token_version, then revoke this token.
+    const rotatedVersion = transaction(() => {
+      execute(
+        `UPDATE users
+         SET password_hash = ?, token_version = token_version + 1, updated_at = ?
+         WHERE user_id = ?`,
+        [newPasswordHash, now, userId]
+      );
 
-    // 5. Revoke previous JWT token and issue rotated session token
-    if (req.token) {
-      const existingRevoked = queryOne('SELECT token FROM revoked_tokens WHERE token = ?', [
-        req.token
-      ]);
-      if (!existingRevoked) {
-        execute('INSERT INTO revoked_tokens (token, revoked_at) VALUES (?, ?)', [req.token, now]);
+      if (req.token) {
+        revokeToken(req.token, now);
       }
-    }
 
-    const rotatedToken = jwt.sign(
-      { user_id: userRecord.user_id, email: userRecord.email, role: userRecord.role },
-      JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '24h', jwtid: crypto.randomUUID() }
-    );
+      const refreshed = queryOne('SELECT token_version FROM users WHERE user_id = ?', [userId]);
+      return Number(refreshed?.token_version || 0);
+    });
+
+    const rotatedToken = issueSessionToken({
+      user_id: userRecord.user_id,
+      email: userRecord.email,
+      role: userRecord.role,
+      token_version: rotatedVersion
+    });
 
     return res.status(200).json({
       success: true,
@@ -593,17 +623,20 @@ async function resetPassword(req, res) {
     const newPasswordHash = await bcrypt.hash(String(new_password), salt);
     const nowIso = new Date().toISOString();
 
-    execute('UPDATE users SET password_hash = ?, updated_at = ? WHERE user_id = ?', [
-      newPasswordHash,
-      nowIso,
-      record.user_id
-    ]);
+    transaction(() => {
+      execute(
+        `UPDATE users
+         SET password_hash = ?, token_version = token_version + 1, updated_at = ?
+         WHERE user_id = ?`,
+        [newPasswordHash, nowIso, record.user_id]
+      );
 
-    // Mark token consumed (single-use enforcement)
-    execute('UPDATE password_reset_tokens SET used_at = ? WHERE reset_id = ?', [
-      nowIso,
-      record.reset_id
-    ]);
+      // Mark token consumed (single-use enforcement)
+      execute('UPDATE password_reset_tokens SET used_at = ? WHERE reset_id = ?', [
+        nowIso,
+        record.reset_id
+      ]);
+    });
 
     return res.status(200).json({
       success: true,
@@ -773,11 +806,7 @@ async function googleAuth(req, res) {
     user = queryOne('SELECT * FROM users WHERE user_id = ?', [user.user_id]);
 
     const ojtProfile = queryOne('SELECT * FROM ojt_profiles WHERE user_id = ?', [user.user_id]);
-    const token = jwt.sign(
-      { user_id: user.user_id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '24h', jwtid: crypto.randomUUID() }
-    );
+    const token = issueSessionToken(user);
 
     return res.status(200).json({
       success: true,

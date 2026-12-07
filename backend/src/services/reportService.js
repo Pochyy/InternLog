@@ -9,6 +9,10 @@ const {
   minutesToHours
 } = require('../utils/dateTime');
 const { summarizeWeeklyReport: requestGeminiWeeklySummary } = require('./geminiService');
+const {
+  DEFAULT_REPORT_PAGE_SIZE,
+  buildPagination
+} = require('../utils/pagination');
 
 const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Manila';
 const SUMMARY_MAX_LENGTH = 5000;
@@ -124,7 +128,9 @@ function normalizeSummary(summary) {
  * Every Monday-based week from the OJT start week through the current week,
  * with rendered minutes and saved-report state per week.
  */
-function listReportWeeks(userId, today) {
+function listReportWeeks(userId, today, options = {}) {
+  const page = options.page || 1;
+  const limit = options.limit || DEFAULT_REPORT_PAGE_SIZE;
   const period = getPeriod(userId, today);
   const weeks = [];
   let cursor = period.firstWeekStart;
@@ -157,9 +163,13 @@ function listReportWeeks(userId, today) {
     weekNumber += 1;
   }
 
+  const total = weeks.length;
+  const start = (page - 1) * limit;
+
   return {
-    weeks,
-    current_week_start: period.currentWeekStart
+    weeks: weeks.slice(start, start + limit),
+    current_week_start: period.currentWeekStart,
+    pagination: buildPagination(page, limit, total)
   };
 }
 
