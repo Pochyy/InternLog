@@ -111,9 +111,12 @@ CREATE TABLE users (
   academic_program TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT,
-  last_login_at TEXT
+  last_login_at TEXT,
+  token_version INTEGER NOT NULL DEFAULT 0
 );
 ```
+
+`token_version` is embedded in every session JWT. Password changes and resets increment it, which invalidates all older tokens.
 
 ### 3.2 `ojt_profiles`
 
@@ -139,9 +142,16 @@ CREATE TABLE ojt_profiles (
 ```sql
 CREATE TABLE revoked_tokens (
   token TEXT PRIMARY KEY,
-  revoked_at TEXT NOT NULL
+  revoked_at TEXT NOT NULL,
+  expires_at TEXT
 );
 ```
+
+`expires_at` mirrors the JWT expiry so cleanup can prune rows once the token can no longer authenticate.
+
+### 3.3.1 Token cleanup
+
+Revoked rows are deleted at startup and every six hours. Legacy rows without an expiry are removed after seven days.
 
 ### 3.4 `password_reset_tokens`
 
@@ -371,7 +381,7 @@ Base URL: `http://localhost:5000/api`
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/logs?from=&to=` | Own logs and all-time summary |
+| `GET` | `/logs?from=&to=&page=&limit=` | Own logs, summary, and pagination metadata |
 | `GET` | `/logs/today` | Today's log and active-session state |
 | `GET` | `/logs/summary` | Live metrics and active session |
 | `POST` | `/logs/time-in` | Create an in-progress log |
@@ -383,7 +393,7 @@ Base URL: `http://localhost:5000/api`
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/journals?q=&from=&to=` | Search and filter own journals |
+| `GET` | `/journals?q=&from=&to=&page=&limit=` | Search and filter own journals with pagination |
 | `POST` | `/journals` | Create a journal entry |
 | `GET` | `/journals/:journalId` | Read own journal |
 | `PUT` | `/journals/:journalId` | Update own journal |
@@ -394,7 +404,7 @@ Base URL: `http://localhost:5000/api`
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/reports/weeks` | OJT weeks with totals and saved-report state |
+| `GET` | `/reports/weeks?page=&limit=` | OJT weeks with totals, saved state, and pagination |
 | `GET` | `/reports/weekly?week_start=` | Daily rows, journal excerpts, saved report |
 | `POST` | `/reports/weekly/summarize` | Gemini summary draft; no persistence |
 | `POST` | `/reports/weekly` | Create/upsert the saved report |
@@ -491,7 +501,9 @@ The profile cache is recalculated after every time-log create, update, or delete
 - JWT authentication and logout revocation.
 - `student` RBAC on all protected routes.
 - Row-level ownership checks on profile, log, and journal records.
-- Parameterized SQL queries.
+- Parameterized SQL queries and atomic temp-file persistence.
+- `token_version` invalidates all sessions after password change/reset; revoked tokens are pruned after expiry.
+- CORS allowlist and per-IP rate limits on `/api` and `/api/auth`.
 - Server-side computed rendered minutes; clients cannot submit hours.
 - Date, time, break, text-length, and future-date validation.
 - Backend-only Gemini and Brevo keys; Google client secret never leaves the backend.
@@ -515,8 +527,9 @@ Known limitation: password reset/change revokes the current token but not every 
 - `backend/tests/reports.test.js` — week aggregation, validation, scoping, AI draft, save/update, PDF bytes.
 - `backend/tests/reminders.test.js` — Brevo mock sends, duplicates, failures, disabled mode, weekly reminders.
 - `backend/tests/googleAuth.test.js` — OAuth URL, code exchange, audiences, linking, config gaps.
+- `backend/tests/hardening.test.js` — CORS, rate limits, token versions, cleanup, transactions, scheduler lock, pagination.
 
-Current suites: **72 backend tests**, **3 frontend tests**, **16 Android JVM tests**, and **16 Android instrumented Compose tests** all passing.
+Current suites: **80 backend tests**, **3 frontend tests**, **16 Android JVM tests**, and **16 Android instrumented Compose tests** all passing.
 
 ### Browser Verification
 
@@ -564,6 +577,8 @@ Current suites: **72 backend tests**, **3 frontend tests**, **16 Android JVM tes
 | 4 | Android client (student workflow) | Complete |
 | 4 | Android Google Sign-In | Complete; live-verified on a physical device |
 | 4 | Increment 4 status report | `docs/Remaining-Features-Report.md` |
+| Hardening | CORS, rate limits, transactions, token versions, pagination, scheduler lock, Android release | Complete |
+| Hardening | Hardening report | `docs/Hardening-Report.md` |
 | Next | Hardening increment | Deferred; see README §2.5 |
 
 ---
@@ -582,6 +597,7 @@ No pull requests were created: `gh` is unavailable and the browser's GitHub sess
 | `feature/android-journals-ai` | Journals and AI drafts |
 | `feature/android-profile-reports` | Profile, reports, PDF sharing |
 | `feature/android-google-signin` | Credential Manager Google sign-in |
+| `feature/hardening` | CORS, rate limits, transactions, token versions, pagination, scheduler lock, release hardening |
 | `fix/android-resume-refresh` | Live-verification fix |
 | `fix/android-pdf-download` | Live-verification fix |
 | `fix/android-ojt-edit-entry` | Live-verification fix |

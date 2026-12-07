@@ -125,15 +125,17 @@ The system is intentionally scoped to a single role. Coordinator, supervisor, an
 - Retrofit/OkHttp networking, DataStore session, automatic 401 sign-out, and debug-only path/status logging.
 - Native Google Sign-In uses Credential Manager with the public **web** client as `serverClientId` and the Android client for package/SHA-1 authorization. Live-verified on a physical Galaxy S23 Ultra (Android 16, Play Services) with account reuse and password-login rejection.
 
-### 2.5 Deferred Hardening (not part of this increment)
+### 2.5 Hardening (completed)
 
-- CORS origin restriction.
-- `sql.js` transaction/persistence refactor.
-- Pagination for existing logs, journals, and report lists.
-- Token-version session revocation and revoked-token cleanup.
-- General rate limiting beyond AI endpoints.
-- Android release signing and network hardening.
-- Multi-instance scheduler locking.
+- **CORS allowlist:** `CORS_ORIGINS` controls browser origins; disallowed origins receive no CORS headers.
+- **`sql.js` transactions:** multi-write flows commit atomically and persist through an atomic temp-file rename.
+- **Pagination:** `/logs`, `/journals`, and `/reports/weeks` accept `page`/`limit` and return pagination metadata; the web and Android lists load more on demand.
+- **Token-version revocation:** password changes/resets bump `token_version`, invalidating every older session; expired revoked tokens are pruned on startup and every six hours.
+- **General rate limiting:** per-IP limits on `/api` and stricter limits on `/api/auth`, both env-configurable.
+- **Android release hardening:** release builds can be signed from an ignored `android/keystore.properties`; the release manifest disables cleartext traffic and uses a system-only trust config.
+- **Scheduler locking:** an atomic filesystem lock prevents two API processes on the same host from running the same reminder batch.
+
+See [`docs/Hardening-Report.md`](docs/Hardening-Report.md) for implementation and verification evidence.
 
 ---
 
@@ -298,6 +300,12 @@ GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:5173/auth/google/callback
 GOOGLE_ANDROID_CLIENT_ID=
+
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+GLOBAL_RATE_LIMIT_MAX=1200
+AUTH_RATE_LIMIT_MAX=100
+TRUST_PROXY=false
+SCHEDULER_LOCK_TTL_MINUTES=120
 ```
 
 `backend/.env.example` contains placeholders only. `backend/.env`, `frontend/.env.local`, and `android/local.properties` are ignored local files and must never be committed.
@@ -341,7 +349,7 @@ cd backend
 npm test
 ```
 
-Current backend suite: **72 tests passing** (date/time, Increment 3, regression, seed, weekly reports, reminders, Google auth).
+Current backend suite: **80 tests passing** (date/time, Increment 3, regression, seed, weekly reports, reminders, Google auth, hardening).
 
 ```bash
 cd frontend
@@ -466,7 +474,9 @@ All protected routes require `Authorization: Bearer <JWT>` and the `student` rol
 ## 8. Security
 
 - bcrypt password hashing (10 rounds).
-- JWT authentication with logout revocation.
+- JWT authentication with logout revocation and a `token_version` claim that invalidates every older session after a password change or reset.
+- Revoked-token rows carry their JWT expiry and are pruned periodically.
+- CORS restricted to configured browser origins; per-IP rate limits on the API and auth routes.
 - `student` role enforcement on every protected route.
 - Row-level ownership checks on profiles, logs, and journals.
 - Parameterized SQLite queries.
@@ -475,7 +485,7 @@ All protected routes require `Authorization: Bearer <JWT>` and the `student` rol
 - Secret scan performed before commits.
 - `backend/.env` and runtime databases are ignored by git.
 
-Known limitation: password changes and resets revoke the current token but do not invalidate every other active session for the same student. A future `token_version` claim can close that gap.
+Residual risk: `sql.js` keeps a per-process in-memory copy of the database, so this deployment must remain single-writer. The scheduler file lock prevents duplicate reminder runs across processes on one host, but multiple API instances sharing the same database file are not a supported topology.
 
 ---
 
@@ -513,6 +523,8 @@ The seed also creates 15 completed demo time logs totaling 120 hours and three d
 | 4 | Android student-workflow client | Complete (email/password) |
 | 4 | Android Google Sign-In | Complete; live-verified on a physical device |
 | 4 | Increment 4 status report | `docs/Remaining-Features-Report.md` |
+| Hardening | CORS, rate limits, transactions, token versions, pagination, scheduler lock, Android release | Complete |
+| Hardening | Hardening report | `docs/Hardening-Report.md` |
 
 ---
 
@@ -533,8 +545,9 @@ The seed also creates 15 completed demo time logs totaling 120 hours and three d
 | `fix/android-resume-refresh` | Reload lists whenever a screen resumes | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-resume-refresh` |
 | `fix/android-pdf-download` | Read streamed PDFs off the main thread | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-pdf-download` |
 | `fix/android-ojt-edit-entry` | Reachable OJT setup edit entry | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-ojt-edit-entry` |
+| `feature/hardening` | CORS, rate limits, transactions, token versions, pagination, scheduler lock, release hardening | `https://github.com/Pochyy/InternLog/compare/develop...feature/hardening` |
 
-`main` remains at the Increment 3 release commit; `develop` contains all Increment 4 work.
+`main` remains at the Increment 3 release commit; `develop` contains all Increment 4 and hardening work.
 
 ## 12. Increment 3 Branches and Pull Requests
 

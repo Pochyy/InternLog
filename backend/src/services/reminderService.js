@@ -3,6 +3,11 @@ const { queryOne, queryAll, execute } = require('../config/db');
 const { getDateInTimeZone, getWeekStart, addDays, getDayName } = require('../utils/dateTime');
 const { normalizeWorkingDays, isWorkingDay, getMetrics } = require('./metricsService');
 const { sendEmail } = require('./emailService');
+const {
+  acquireSchedulerLock,
+  releaseSchedulerLock,
+  cleanupExpiredSchedulerLocks
+} = require('./schedulerLockService');
 
 const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Manila';
 const DEFAULT_APP_BASE_URL = 'http://localhost:5173';
@@ -411,8 +416,23 @@ function startReminderScheduler() {
         return;
       }
 
+      const lockKey = `reminder-${date}`;
+      if (!acquireSchedulerLock(lockKey)) {
+        console.log('[reminderScheduler] skipped', date, '- another instance owns the run lock');
+        return;
+      }
+
       lastRunDate = date;
-      const result = await runReminders({ today: date });
+      let result;
+
+      try {
+        result = await runReminders({ today: date });
+        cleanupExpiredSchedulerLocks();
+      } catch (error) {
+        // Allow another tick to retry after a failed run.
+        releaseSchedulerLock(lockKey);
+        throw error;
+      }
 
       console.log(
         '[reminderScheduler] tick',

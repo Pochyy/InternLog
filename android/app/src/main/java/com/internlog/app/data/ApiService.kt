@@ -67,7 +67,9 @@ interface ApiService {
     @GET("logs")
     suspend fun listLogs(
         @Query("from") from: String? = null,
-        @Query("to") to: String? = null
+        @Query("to") to: String? = null,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null
     ): Response<ApiEnvelope<LogsData>>
 
     @POST("logs/time-in")
@@ -92,7 +94,9 @@ interface ApiService {
     suspend fun listJournals(
         @Query("q") query: String? = null,
         @Query("from") from: String? = null,
-        @Query("to") to: String? = null
+        @Query("to") to: String? = null,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null
     ): Response<ApiEnvelope<JournalsData>>
 
     @GET("journals/{journalId}")

@@ -4,10 +4,12 @@ class JournalRepository(private val api: ApiService) {
     suspend fun list(
         query: String? = null,
         from: String? = null,
-        to: String? = null
-    ): Result<List<JournalDto>> = safeApiCall {
-        api.listJournals(query = query, from = from, to = to)
-    }.mapSuspend { it.requireData().journals }
+        to: String? = null,
+        page: Int = 1,
+        limit: Int = 50
+    ): Result<JournalsData> = safeApiCall {
+        api.listJournals(query = query, from = from, to = to, page = page, limit = limit)
+    }.mapSuspend { it.requireData() }
 
     suspend fun get(journalId: String): Result<JournalDto> =
         safeApiCall { api.getJournal(journalId) }.mapSuspend { it.requireData().journal }

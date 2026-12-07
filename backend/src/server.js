@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { initDB } = require('./config/db');
+const { createRateLimiter } = require('./middleware/rateLimit');
+const { cleanupRevokedTokens, startRevokedTokenCleanup } = require('./services/tokenCleanupService');
 const authRoutes = require('./routes/authRoutes');
 const profileRoutes = require('./routes/profileRoutes');
 const userRoutes = require('./routes/userRoutes');
@@ -12,9 +14,48 @@ const reminderRoutes = require('./routes/reminderRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
-app.use(cors({ exposedHeaders: ['Content-Disposition'] }));
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+if (process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+}
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Non-browser clients send no Origin header and are not subject to CORS.
+      if (!origin) return callback(null, true);
+      return callback(null, allowedOrigins.includes(origin));
+    },
+    exposedHeaders: ['Content-Disposition']
+  })
+);
 app.use(express.json({ limit: '1mb' }));
+
+app.use(
+  '/api',
+  createRateLimiter({
+    name: 'global',
+    envKey: 'GLOBAL_RATE_LIMIT_MAX',
+    defaultMax: 1200,
+    windowMs: RATE_LIMIT_WINDOW_MS
+  })
+);
+
+app.use(
+  '/api/auth',
+  createRateLimiter({
+    name: 'auth',
+    envKey: 'AUTH_RATE_LIMIT_MAX',
+    defaultMax: 100,
+    windowMs: RATE_LIMIT_WINDOW_MS
+  })
+);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -61,6 +102,7 @@ app.use((err, req, res, next) => {
 
 async function startServer(port = PORT) {
   await initDB();
+  cleanupRevokedTokens();
   const server = app.listen(port, () => {
     console.log(`=================================================`);
     console.log(`InternLog API Server running on http://localhost:${port}`);
@@ -70,6 +112,7 @@ async function startServer(port = PORT) {
 
   if (process.env.NODE_ENV !== 'test' && require.main === module) {
     require('./services/reminderService').startReminderScheduler();
+    startRevokedTokenCleanup();
   }
 
   return server;

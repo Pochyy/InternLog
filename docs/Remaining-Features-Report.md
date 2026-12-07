@@ -156,17 +156,19 @@ The API 36 AOSP emulator still cannot complete Credential Manager because it lac
 
 ---
 
-## 8. Deferred Hardening Queue (not implemented)
+## 8. Hardening (implemented)
 
-1. CORS origin restriction.
-2. `sql.js` transaction/persistence refactor.
-3. Pagination for logs, journals, and report lists.
-4. Token-version session revocation and revoked-token cleanup.
-5. General API rate limiting beyond AI endpoints.
-6. Android release signing and network hardening.
-7. Multi-instance scheduler locking.
+All seven items from the deferred queue were implemented on `feature/hardening` and merged into `develop`:
 
-No hardening branch or Hardening Report was created, per the approved plan.
+1. CORS origin allowlist.
+2. `sql.js` transactions and atomic persistence.
+3. Pagination for logs, journals, and report weeks, with web/Android load-more.
+4. `token_version` session revocation and revoked-token cleanup.
+5. General API rate limiting.
+6. Android release signing configuration and cleartext-off release manifest.
+7. Scheduler locking via an atomic filesystem lock.
+
+Verification, residual risks, and environment variables are documented in [`docs/Hardening-Report.md`](Hardening-Report.md). Backend tests increased from 72 to 80.
 
 ---
 

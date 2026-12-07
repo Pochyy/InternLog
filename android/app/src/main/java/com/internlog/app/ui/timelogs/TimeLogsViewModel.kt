@@ -16,10 +16,13 @@ import kotlinx.coroutines.launch
 
 data class TimeLogsUiState(
     val isLoading: Boolean = true,
+    val isLoadingMore: Boolean = false,
     val isSaving: Boolean = false,
     val today: TodayData? = null,
     val logs: List<LogDto> = emptyList(),
     val summary: MetricsDto? = null,
+    val page: Int = 1,
+    val hasMore: Boolean = false,
     val from: String = "",
     val to: String = "",
     val logDate: String = "",
@@ -46,7 +49,7 @@ class TimeLogsViewModel(private val logRepository: LogRepository) : ViewModel() 
             val to = _state.value.to.trim().ifBlank { null }
 
             val todayResult = logRepository.today()
-            val logsResult = logRepository.list(from = from, to = to)
+            val logsResult = logRepository.list(from = from, to = to, page = 1, limit = 50)
             val summaryResult = logRepository.summary()
 
             _state.update { current ->
@@ -55,11 +58,40 @@ class TimeLogsViewModel(private val logRepository: LogRepository) : ViewModel() 
                     isLoading = false,
                     today = todayResult.getOrNull() ?: current.today,
                     logs = logsResult.getOrNull()?.logs ?: current.logs,
+                    page = 1,
+                    hasMore = logsResult.getOrNull()?.pagination?.hasMore ?: false,
                     summary = summaryResult.getOrNull() ?: current.summary,
                     logDate = if (current.logDate.isBlank() && date != null) date else current.logDate,
                     error = todayResult.exceptionOrNull()?.message
                         ?: logsResult.exceptionOrNull()?.message
                 )
+            }
+        }
+    }
+
+    fun loadMore() {
+        val current = _state.value
+        if (!current.hasMore || current.isLoadingMore || current.isLoading) return
+
+        viewModelScope.launch {
+            _state.update { it.copy(isLoadingMore = true, error = null) }
+            val nextPage = current.page + 1
+            val from = current.from.trim().ifBlank { null }
+            val to = current.to.trim().ifBlank { null }
+
+            val result = logRepository.list(from = from, to = to, page = nextPage, limit = 50)
+
+            result.onSuccess { data ->
+                _state.update { state ->
+                    state.copy(
+                        isLoadingMore = false,
+                        logs = state.logs + data.logs,
+                        page = nextPage,
+                        hasMore = data.pagination?.hasMore ?: false
+                    )
+                }
+            }.onFailure { error ->
+                _state.update { it.copy(isLoadingMore = false, error = error.message) }
             }
         }
     }
