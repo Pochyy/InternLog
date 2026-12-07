@@ -3,8 +3,8 @@
 **Repository:** `https://github.com/Pochyy/InternLog.git`  
 **Course:** IT342 — Systems Integration and Architecture 1  
 **Project Name:** InternLog: A Smart OJT Journal and Hours Tracking System  
-**Current Milestone:** Project Development Increment 3 — Daily Hours Tracking, Smart Journal, and AI Journal Polish  
-**Last Updated:** December 2, 2026
+**Current Milestone:** Project Development Increment 4 — Weekly Reports, Reminders, Google Sign-In, and Android Client  
+**Last Updated:** December 6, 2026
 
 ---
 
@@ -18,9 +18,13 @@ The system replaces paper logbooks and fragmented notes with:
 - automatic rendered-hours computation,
 - live progress and completion forecasting,
 - daily journal CRUD with keyword/date search,
-- and Gemini-assisted journal polishing with mandatory human review.
+- Gemini-assisted journal polishing with mandatory human review,
+- editable weekly reports with real PDF export,
+- Brevo transactional reminders with duplicate protection,
+- Google sign-in on web and Android,
+- and a native Android client with the full student workflow.
 
-Increment 3 extends the completed Increment 1 authentication/dashboard foundation and Increment 2 profile/credential workflows without changing the single-role scope defined by the approved SRS.
+Increment 4 extends the completed Increment 1–3 foundation without changing the single-role scope defined by the approved SRS.
 
 ---
 
@@ -37,30 +41,35 @@ Decoupled client-server REST architecture:
 - **Testing:** Node built-in test runner and Supertest.
 
 ```text
-React 18 SPA (Vite)
-  ├── Auth, profile, and OJT setup
-  ├── Time Logs workspace
-  ├── Journal workspace with AI draft review
-  └── Bento Grid dashboard
+React 18 SPA (Vite)                    Android (Kotlin + Compose)
+  ├── Auth, profile, OJT setup          ├── Auth, dashboard, OJT setup
+  ├── Time Logs workspace               ├── Time logs with history edit/delete
+  ├── Journal + AI draft review         ├── Journals + editable AI draft
+  ├── Weekly reports + PDF              ├── Weekly reports + PDF share
+  └── Bento Grid dashboard              └── Profile + password rotation
 
 HTTP / REST API (JSON)
 Authorization: Bearer <JWT>
 
 Express.js API
   ├── authenticateToken + requireRole('student')
-  ├── authController / userController / profileController
-  ├── logController
-  ├── journalController
-  ├── metricsService
-  └── geminiService
+  ├── authController (+ Google OAuth) / userController / profileController
+  ├── logController / journalController
+  ├── reportController / reminderController
+  ├── metricsService / geminiService
+  ├── reportService / pdfService
+  ├── emailService / reminderService
+  └── googleAuthService
 
 SQLite via sql.js
-  ├── users
+  ├── users (google_id unique)
   ├── ojt_profiles
   ├── revoked_tokens
   ├── password_reset_tokens
   ├── daily_time_logs
-  └── journal_entries
+  ├── journal_entries
+  ├── weekly_reports
+  └── notification_logs
 ```
 
 ### 2.2 Tech Stack
@@ -76,7 +85,10 @@ SQLite via sql.js
 | Database | `sql.js` `^1.10.3` | SQLite with file persistence |
 | Passwords | `bcryptjs` `^2.4.3` | 10-round salted hashing |
 | Sessions | `jsonwebtoken` `^9.0.2` | JWT issuance and verification |
-| AI | Google Gemini REST API | Journal polishing |
+| AI | Google Gemini REST API | Journal polishing and weekly summaries (`gemini-3.5-flash-lite`) |
+| Email | Brevo transactional API | Unlogged-day and pending-report reminders |
+| PDF | PDFKit `^0.17.2` | A4 weekly report export |
+| Android | Kotlin 2.2.21, Compose BOM 2026.01.00, Retrofit 2.11, OkHttp 4.12, DataStore 1.1.7 | Native student client |
 | Backend tests | Node test runner + Supertest `^7` | Integration and regression tests |
 
 ---
@@ -99,9 +111,12 @@ CREATE TABLE users (
   academic_program TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT,
-  last_login_at TEXT
+  last_login_at TEXT,
+  token_version INTEGER NOT NULL DEFAULT 0
 );
 ```
+
+`token_version` is embedded in every session JWT. Password changes and resets increment it, which invalidates all older tokens.
 
 ### 3.2 `ojt_profiles`
 
@@ -127,9 +142,16 @@ CREATE TABLE ojt_profiles (
 ```sql
 CREATE TABLE revoked_tokens (
   token TEXT PRIMARY KEY,
-  revoked_at TEXT NOT NULL
+  revoked_at TEXT NOT NULL,
+  expires_at TEXT
 );
 ```
+
+`expires_at` mirrors the JWT expiry so cleanup can prune rows once the token can no longer authenticate.
+
+### 3.3.1 Token cleanup
+
+Revoked rows are deleted at startup and every six hours. Legacy rows without an expiry are removed after seven days.
 
 ### 3.4 `password_reset_tokens`
 
@@ -190,7 +212,52 @@ CREATE TABLE journal_entries (
 );
 ```
 
-### 3.7 ERD
+### 3.7 `weekly_reports`
+
+```sql
+CREATE TABLE weekly_reports (
+  report_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  week_start TEXT NOT NULL,
+  week_end TEXT NOT NULL,
+  total_minutes INTEGER NOT NULL DEFAULT 0,
+  summary TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (user_id, week_start),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_weekly_reports_user_week ON weekly_reports(user_id, week_start);
+```
+
+Weeks are Monday-based. `total_minutes` counts completed logs inside the week, and one saved report exists per student-week.
+
+### 3.8 `notification_logs`
+
+```sql
+CREATE TABLE notification_logs (
+  notification_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  notification_type TEXT NOT NULL,
+  reference_date TEXT NOT NULL,
+  sent_at TEXT,
+  status TEXT NOT NULL,
+  provider_message_id TEXT,
+  error_message TEXT,
+  UNIQUE (user_id, notification_type, reference_date),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_notification_logs_user_type
+  ON notification_logs(user_id, notification_type, reference_date);
+```
+
+`status` is `pending`, `sent`, or `failed`. Failed and pending rows retry; sent rows are terminal.
+
+### 3.9 Google identity
+
+`users.google_id` is unique for new databases and receives a partial unique index (`WHERE google_id IS NOT NULL`) on migrated databases. The column is never returned by the API.
+
+### 3.10 ERD
 
 ```mermaid
 erDiagram
@@ -199,6 +266,8 @@ erDiagram
     users ||--o{ password_reset_tokens : "requests recovery"
     users ||--o{ daily_time_logs : "records"
     users ||--o{ journal_entries : "writes"
+    users ||--o{ weekly_reports : "saves"
+    users ||--o{ notification_logs : "receives"
 
     users {
         TEXT user_id PK
@@ -224,6 +293,28 @@ erDiagram
         TEXT working_days
         TEXT estimated_completion_date
         TEXT updated_at
+    }
+
+    weekly_reports {
+        TEXT report_id PK
+        TEXT user_id FK
+        TEXT week_start
+        TEXT week_end
+        INTEGER total_minutes
+        TEXT summary
+        TEXT created_at
+        TEXT updated_at
+    }
+
+    notification_logs {
+        TEXT notification_id PK
+        TEXT user_id FK
+        TEXT notification_type
+        TEXT reference_date
+        TEXT status
+        TEXT sent_at
+        TEXT provider_message_id
+        TEXT error_message
     }
 
     daily_time_logs {
@@ -272,6 +363,8 @@ Base URL: `http://localhost:5000/api`
 | `POST` | `/auth/forgot-password` | Public | Create reset token |
 | `GET` | `/auth/verify-reset-token` | Public | Validate reset token |
 | `POST` | `/auth/reset-password` | Public | Consume reset token |
+| `GET` | `/auth/google/url` | Public | Consent URL plus signed state |
+| `POST` | `/auth/google` | Public | Web code or Android ID-token sign-in |
 
 ### 4.2 Profile and OJT Placement
 
@@ -288,7 +381,7 @@ Base URL: `http://localhost:5000/api`
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/logs?from=&to=` | Own logs and all-time summary |
+| `GET` | `/logs?from=&to=&page=&limit=` | Own logs, summary, and pagination metadata |
 | `GET` | `/logs/today` | Today's log and active-session state |
 | `GET` | `/logs/summary` | Live metrics and active session |
 | `POST` | `/logs/time-in` | Create an in-progress log |
@@ -300,12 +393,29 @@ Base URL: `http://localhost:5000/api`
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/journals?q=&from=&to=` | Search and filter own journals |
+| `GET` | `/journals?q=&from=&to=&page=&limit=` | Search and filter own journals with pagination |
 | `POST` | `/journals` | Create a journal entry |
 | `GET` | `/journals/:journalId` | Read own journal |
 | `PUT` | `/journals/:journalId` | Update own journal |
 | `DELETE` | `/journals/:journalId` | Delete own journal |
 | `POST` | `/journals/ai-polish` | Return an editable Gemini draft; no persistence |
+
+### 4.5 Weekly Reports
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/reports/weeks?page=&limit=` | OJT weeks with totals, saved state, and pagination |
+| `GET` | `/reports/weekly?week_start=` | Daily rows, journal excerpts, saved report |
+| `POST` | `/reports/weekly/summarize` | Gemini summary draft; no persistence |
+| `POST` | `/reports/weekly` | Create/upsert the saved report |
+| `PUT` | `/reports/weekly/:reportId` | Update summary; week cannot change |
+| `GET` | `/reports/weekly/:reportId/pdf` | A4 PDF download |
+
+### 4.6 Reminders
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/reminders/run` | Self-scoped reminder check; no body input |
 
 ---
 
@@ -344,7 +454,17 @@ The profile cache is recalculated after every time-log create, update, or delete
 - `/dashboard` — protected student route
 - `/time-logs` — protected student route
 - `/journals` — protected student route
+- `/reports` — protected student route
 - `/profile` — protected student route
+- `/auth/google/callback` — public Google callback
+
+### Android Client
+
+- Package `com.internlog.app`, minSdk 26, targetSdk/compileSdk 36.
+- `data/`: Retrofit `ApiService`, exact DTOs, `AuthInterceptor`, `UnauthorizedInterceptor`, `SessionManager` (DataStore), repositories returning `Result`, `safeApiCall`/`safeBinaryCall`.
+- `ui/`: stateless `XContent` + stateful `XScreen` per feature, one `AppViewModelFactory`, Compose Navigation, five-tab authenticated scaffold.
+- Debug-only cleartext network config; release has no cleartext permission.
+- PDFs are written to `cache/reports` and shared through `FileProvider` (`applicationId.fileprovider`).
 
 ### Design System
 
@@ -381,13 +501,17 @@ The profile cache is recalculated after every time-log create, update, or delete
 - JWT authentication and logout revocation.
 - `student` RBAC on all protected routes.
 - Row-level ownership checks on profile, log, and journal records.
-- Parameterized SQL queries.
+- Parameterized SQL queries and atomic temp-file persistence.
+- `token_version` invalidates all sessions after password change/reset; revoked tokens are pruned after expiry.
+- CORS allowlist and per-IP rate limits on `/api` and `/api/auth`.
 - Server-side computed rendered minutes; clients cannot submit hours.
 - Date, time, break, text-length, and future-date validation.
-- Backend-only Gemini key.
+- Backend-only Gemini and Brevo keys; Google client secret never leaves the backend.
+- Google OAuth state is a signed 10-minute JWT; ID tokens are audience-checked and verified against Google tokeninfo.
+- Weekly reports and reminders are scoped by `req.user.user_id`; cross-user report access returns `404`.
+- PDF text is sanitized to printable ASCII before PDFKit rendering, avoiding font failures and accidental glyph leakage.
 - Rate limiting on AI requests.
-- Secret scan before commits.
-- Runtime database and `.env` ignored by git.
+- Runtime database, `backend/.env`, `frontend/.env.local`, and `android/local.properties` are ignored by git.
 
 Known limitation: password reset/change revokes the current token but not every other active session. A future `token_version` claim is recommended.
 
@@ -400,8 +524,12 @@ Known limitation: password reset/change revokes the current token but not every 
 - `backend/tests/dateTime.test.js` — Asia/Manila date and time utilities.
 - `backend/tests/increment3.test.js` — time logs, metrics, journals, AI endpoint, authorization.
 - `backend/tests/regression.test.js` — Increments 1 and 2 regression coverage.
+- `backend/tests/reports.test.js` — week aggregation, validation, scoping, AI draft, save/update, PDF bytes.
+- `backend/tests/reminders.test.js` — Brevo mock sends, duplicates, failures, disabled mode, weekly reminders.
+- `backend/tests/googleAuth.test.js` — OAuth URL, code exchange, audiences, linking, config gaps.
+- `backend/tests/hardening.test.js` — CORS, rate limits, token versions, cleanup, transactions, scheduler lock, pagination.
 
-Current suite: **44 tests passing**. The frontend timezone helper has 3 additional tests.
+Current suites: **80 backend tests**, **3 frontend tests**, **16 Android JVM tests**, and **16 Android instrumented Compose tests** all passing.
 
 ### Browser Verification
 
@@ -413,6 +541,17 @@ Current suite: **44 tests passing**. The frontend timezone helper has 3 addition
 - Profile view/edit regression.
 - Responsive checks at 360 px and desktop widths.
 - Console checks with only expected HTTP validation errors.
+
+### Increment 4 Verification
+
+- Live Gemini weekly summary call: success, model `gemini-3.5-flash-lite`, 534-character draft, unpersisted.
+- Live Brevo send: HTTP 201 with a provider message id.
+- Web reports: week totals, editable summary, save, real PDF download (`%PDF`, 3.1 KB).
+- 360 px reports layout: no page overflow; table scrolls inside its wrapper; buttons stack full width.
+- Android on the API 36 emulator: login, dashboard, OJT setup edit, time in/out, history edit/delete, journal create/search/date filter/AI draft/save/delete, profile save, reports detail/save, PDF share sheet.
+- Android AI was verified through the real backend paired with a local Gemini-compatible mock.
+- Google web live sign-in reached Google's consent screen but could not complete because the automation browser has no signed-in Google account; callback error states were verified and automated tests mock Google endpoints.
+- Android Google Sign-In is complete: Credential Manager requests an ID token with the public web client as `serverClientId`, the backend exchanges it, and the same account is reused on repeat sign-in. Live-verified on a physical Galaxy S23 Ultra (Android 16, Play Services); password login for the Google-only account returns `401`.
 
 ---
 
@@ -431,13 +570,41 @@ Current suite: **44 tests passing**. The frontend timezone helper has 3 addition
 | 3 | Journal CRUD and search | Complete |
 | 3 | Gemini AI polish with human review | Complete; live AI requires `GEMINI_API_KEY` |
 | 3 | Increment 3 completion report | `docs/Increment-3-Completion-Report.pdf` |
-| 4 | Weekly report compilation and PDF export | Planned |
-| 4 | Brevo email reminders | Planned |
-| Final | Google OAuth 2.0 and Android client | Planned |
+| 4 | Weekly report compilation and editable AI summary | Complete |
+| 4 | Saved weekly report and PDF export | Complete |
+| 4 | Brevo reminders with duplicate prevention | Complete; disabled locally |
+| 4 | Google OAuth 2.0 web sign-in | Complete; live check blocked at Google sign-in |
+| 4 | Android client (student workflow) | Complete |
+| 4 | Android Google Sign-In | Complete; live-verified on a physical device |
+| 4 | Increment 4 status report | `docs/Remaining-Features-Report.md` |
+| Hardening | CORS, rate limits, transactions, token versions, pagination, scheduler lock, Android release | Complete |
+| Hardening | Hardening report | `docs/Hardening-Report.md` |
+| Next | Hardening increment | Deferred; see README §2.5 |
 
 ---
 
-## 10. Increment 3 Branches and Pull Requests
+## 10. Increment 4 Branches and Pull Requests
+
+No pull requests were created: `gh` is unavailable and the browser's GitHub session was not signed in. Branches were pushed and merged locally into `develop` with `--no-ff`, then re-verified before pushing `develop`.
+
+| Branch | Purpose |
+| :--- | :--- |
+| `feature/weekly-reports` | FR-4.1–4.5 |
+| `feature/brevo-reminders` | FR-5.1–5.5 |
+| `feature/google-oauth` | FR-1.1 |
+| `feature/android-foundation` | Android scaffold, auth, session, dashboard |
+| `feature/android-dashboard-time-logs` | Dashboard, OJT setup, time logs |
+| `feature/android-journals-ai` | Journals and AI drafts |
+| `feature/android-profile-reports` | Profile, reports, PDF sharing |
+| `feature/android-google-signin` | Credential Manager Google sign-in |
+| `feature/hardening` | CORS, rate limits, transactions, token versions, pagination, scheduler lock, release hardening |
+| `fix/android-resume-refresh` | Live-verification fix |
+| `fix/android-pdf-download` | Live-verification fix |
+| `fix/android-ojt-edit-entry` | Live-verification fix |
+
+Compare URLs use the pattern `https://github.com/Pochyy/InternLog/compare/develop...<branch>`.
+
+## 11. Increment 3 Branches and Pull Requests
 
 | Branch | Purpose | PR |
 | :--- | :--- | :--- |

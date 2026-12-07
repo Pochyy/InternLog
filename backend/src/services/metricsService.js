@@ -147,6 +147,8 @@ function recalculateProfileCache(userId) {
 
 module.exports = {
   computeEstimatedCompletionDate,
+  normalizeWorkingDays,
+  isWorkingDay,
   getMetrics,
   recalculateProfileCache
 };

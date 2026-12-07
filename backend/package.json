@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/dateTime.test.js tests/increment3.test.js tests/regression.test.js tests/seed.test.js"
+    "test": "node --test tests/dateTime.test.js tests/increment3.test.js tests/regression.test.js tests/seed.test.js tests/reports.test.js tests/reminders.test.js tests/googleAuth.test.js tests/hardening.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -14,6 +14,7 @@
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
+    "pdfkit": "^0.17.2",
     "sql.js": "^1.10.3"
   },
   "devDependencies": {

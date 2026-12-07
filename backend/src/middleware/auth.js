@@ -33,7 +33,7 @@ function authenticateToken(req, res, next) {
     const user = queryOne(
       `SELECT user_id, email, full_name, role, profile_picture_url,
               student_id_number, contact_number, academic_program,
-              created_at, updated_at, last_login_at
+              created_at, updated_at, last_login_at, token_version
        FROM users WHERE user_id = ?`,
       [decoded.user_id]
     );
@@ -45,6 +45,16 @@ function authenticateToken(req, res, next) {
       });
     }
 
+    const tokenVersion = Number(decoded.token_version || 0);
+    const currentVersion = Number(user.token_version || 0);
+    if (tokenVersion !== currentVersion) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session has been revoked. Please log in again.'
+      });
+    }
+
+    delete user.token_version;
     req.user = user;
     req.token = token;
     next();

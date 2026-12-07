@@ -1,20 +1,24 @@
 # Running InternLog
 
-This is the quick runbook for the InternLog web app and API.
+Quick runbook for the web app, API, reminders, Google sign-in, and the Android client.
 
 ---
 
 ## 1. Prerequisites
 
-- **Node.js 18 or newer**
-- **npm 9 or newer**
+- **Node.js 18 or newer**, **npm 9 or newer**
+- **JDK 17** for Android builds
+- **Android SDK** with platform 36, build-tools, and an emulator image
 
 Check:
 
 ```powershell
 node --version
 npm --version
+java -version
 ```
+
+The Android project pins Gradle 8.14.3 (wrapper), AGP 8.13.2, and Kotlin 2.2.21.
 
 ---
 
@@ -32,16 +36,12 @@ If PowerShell blocks the script:
 powershell -ExecutionPolicy Bypass -File .\run.ps1
 ```
 
-The launcher:
-
-- installs backend/frontend dependencies if `node_modules` is missing,
-- creates `backend/.env` from `backend/.env.example` if it does not exist,
-- starts the backend and frontend in separate PowerShell windows.
+The launcher installs missing dependencies, creates `backend/.env` from `.env.example` if needed, and starts both servers in separate PowerShell windows.
 
 URLs:
 
 - Frontend: `http://localhost:5173`
-- Backend health check: `http://localhost:5000/api/health`
+- Backend health: `http://localhost:5000/api/health`
 
 ---
 
@@ -56,8 +56,6 @@ Copy-Item .env.example .env   # first time only
 npm start
 ```
 
-The API runs at `http://localhost:5000`.
-
 ### Terminal 2 — Frontend
 
 ```powershell
@@ -66,88 +64,179 @@ npm install
 npm run dev
 ```
 
-The web app runs at `http://localhost:5173`.
+**Restart Vite after creating or changing `frontend/.env.local`**; `VITE_*` values are read at startup.
 
 ---
 
-## 4. `backend/.env` configuration
+## 4. Environment files
 
-Create `backend/.env` by copying `backend/.env.example`:
+Three local files are ignored by git and must never be committed:
+
+| File | Contents |
+| :--- | :--- |
+| `backend/.env` | Server secrets: JWT, Gemini, Brevo, Google client secret |
+| `frontend/.env.local` | Only `VITE_GOOGLE_CLIENT_ID` (public web client ID) |
+| `android/local.properties` | SDK path, emulator/LAN API base URL, public Google client IDs |
+
+`backend/.env.example` and `android/local.properties.example` contain placeholders only.
+
+### 4.1 `backend/.env`
 
 ```env
 PORT=5000
 JWT_SECRET=replace-with-a-local-secret
 JWT_EXPIRES_IN=24h
 GEMINI_API_KEY=
-GEMINI_MODEL=gemini-1.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 APP_TIMEZONE=Asia/Manila
 SEED_DEMO=true
+
+BREVO_API_KEY=
+BREVO_SENDER_EMAIL=
+BREVO_SENDER_NAME=InternLog
+BREVO_API_BASE_URL=https://api.brevo.com/v3
+APP_BASE_URL=http://localhost:5173
+ENABLE_REMINDERS=false
+REMINDER_HOUR=18
+REMINDER_WEEKLY_DAY=Friday
+
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://localhost:5173/auth/google/callback
+GOOGLE_ANDROID_CLIENT_ID=
+
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+GLOBAL_RATE_LIMIT_MAX=1200
+AUTH_RATE_LIMIT_MAX=100
+TRUST_PROXY=false
+SCHEDULER_LOCK_TTL_MINUTES=120
 ```
 
-Notes:
+| Variable | Purpose | Default / notes |
+| :--- | :--- | :--- |
+| `JWT_SECRET` | Signs session tokens and OAuth state | Any long local secret |
+| `GEMINI_API_KEY` | Gemini for journal polish and weekly summaries | Missing = clear 503, manual flow still works |
+| `GEMINI_MODEL` | Gemini model id | `gemini-3.5-flash-lite` |
+| `APP_TIMEZONE` | Week/day boundaries | `Asia/Manila` |
+| `SEED_DEMO` | Seeds the demo student/logs/journals | `true` on a fresh DB |
+| `BREVO_API_KEY` | Brevo transactional API key | Missing = 503, never throws |
+| `BREVO_SENDER_EMAIL` | Verified Brevo sender | Required for live email |
+| `BREVO_API_BASE_URL` | Brevo base URL | Tests point this at a local mock |
+| `APP_BASE_URL` | Links inside reminder emails | `http://localhost:5173` |
+| `ENABLE_REMINDERS` | Starts real reminder ticks | Keep `false` locally |
+| `REMINDER_HOUR` | Local hour for the daily tick | `18` |
+| `REMINDER_WEEKLY_DAY` | Weekly report check day | `Friday` |
+| `GOOGLE_CLIENT_ID` / `_SECRET` | Web OAuth client | Needed for web Google sign-in |
+| `GOOGLE_REDIRECT_URI` | Registered callback | Must match Google Console exactly |
+| `GOOGLE_ANDROID_CLIENT_ID` | Android OAuth client | Gate for the Android Google button |
+| `CORS_ORIGINS` | Browser origins allowed by CORS | Comma-separated; default localhost + 127.0.0.1 |
+| `GLOBAL_RATE_LIMIT_MAX` | Requests per IP per 15 min on `/api` | Default `1200` |
+| `AUTH_RATE_LIMIT_MAX` | Requests per IP per 15 min on `/api/auth` | Default `100` |
+| `TRUST_PROXY` | Trust one reverse-proxy hop | Keep `false` locally |
+| `SCHEDULER_LOCK_TTL_MINUTES` | Scheduler lock lifetime | Default `120` |
 
-- Replace `JWT_SECRET` with any long local secret.
-- Keep `APP_TIMEZONE=Asia/Manila`.
-- `SEED_DEMO=true` creates the demo student, 15 demo time logs, and 3 demo journal entries on a fresh database.
-- `backend/.env` is ignored by git and must never be committed.
+**Brevo free tier:** 300 emails/day. Automated tests use a local HTTP mock; keep live sends to explicit verification runs. `ENABLE_REMINDERS=false` means no scheduled sends.
 
----
+**Google:** never put `GOOGLE_CLIENT_SECRET` in the frontend, `VITE_*`, or Android. The Android client only needs public IDs.
 
-## 5. AI key: important distinction
-
-InternLog's AI journal polishing calls the **Google Gemini API**. It requires a **Google AI Studio Gemini API key**.
-
-> **Do not use your OpenCode Go key for this feature.**
-> OpenCode Go is the provider for the coding agent, not a Google Gemini API key. The InternLog backend does not read an OpenCode Go key.
-
-### Where to get the key
-
-Create a Gemini API key in Google AI Studio:
-
-```text
-https://aistudio.google.com/app/apikey
-```
-
-### Where to insert it
-
-Open `backend/.env` and set:
+### 4.2 `frontend/.env.local`
 
 ```env
-GEMINI_API_KEY=your_google_ai_studio_key_here
-GEMINI_MODEL=gemini-1.5-flash
+VITE_GOOGLE_CLIENT_ID=<public web client id>
 ```
 
-If your Google project does not have `gemini-1.5-flash` available, change `GEMINI_MODEL` to a currently supported Gemini model.
+Only this one value. It is baked into the Vite build and is public by design.
 
-### After adding the key
+### 4.3 Google Cloud configuration
 
-1. Save `backend/.env`.
-2. Restart the backend.
-3. Open **Journal** in the app.
-4. Write at least 10 characters of raw notes.
-5. Click **Enhance with AI**.
-
-If the key is missing or invalid:
-
-- the rest of the journal feature still works,
-- the AI request returns a clear error,
-- no journal content is saved automatically.
-
-### Security
-
-- Never put the Gemini key in the frontend or in any `VITE_*` variable.
-- Never commit `backend/.env`.
-- Do not paste the key into chat or screenshots.
-- If a key is accidentally exposed, revoke it in Google AI Studio and create a new one.
+- Authorized redirect URI: `http://localhost:5173/auth/google/callback`
+- Web OAuth client: used for the web code flow and as the Android Credential Manager `serverClientId`.
+- Android OAuth client: package `com.internlog.app`, debug SHA-1 `7B:AB:AC:8D:B4:C8:9B:A0:E8:FC:E8:DF:9E:BF:F4:8E:A3:BD:08:D8`.
+- Copy the public Android client ID into **both** `backend/.env` (`GOOGLE_ANDROID_CLIENT_ID`) and `android/local.properties` (`google.android.client.id`).
 
 ---
 
-## 6. Tests and build
+## 5. Gemini key
+
+InternLog calls the **Google Gemini API** and requires a **Google AI Studio API key**.
+
+> **Do not use an OpenCode Go key.** The InternLog backend does not read it.
+
+1. Create a key: `https://aistudio.google.com/app/apikey`.
+2. Put it in `backend/.env` as `GEMINI_API_KEY`.
+3. Keep `GEMINI_MODEL=gemini-3.5-flash-lite` unless your project needs another supported model.
+4. Restart the backend.
+
+If the key is missing: journal polish and weekly summaries return a clear “not configured” message, and the manual writing/saving flow still works.
+
+---
+
+## 6. Android client
+
+### 6.1 Local configuration
+
+Copy `android/local.properties.example` to `android/local.properties` (ignored):
+
+```properties
+sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk
+internlog.apiBaseUrl=http://10.0.2.2:5000/api
+google.android.client.id=
+google.android.serverClientId=<public web client id>
+```
+
+- `sdk.dir` is mandatory when `ANDROID_HOME` is unset.
+- `internlog.apiBaseUrl` must end with `/api`. Use `http://10.0.2.2:5000/api` for the emulator; use your machine's LAN IP for a physical device.
+- `google.android.serverClientId` is the public **web** client ID.
+- `google.android.client.id` is the public **Android** client ID; leave blank until created.
+- Cleartext HTTP is allowed only in the debug manifest (`src/debug/network_security_config.xml`); release has no cleartext permission.
+
+### 6.2 Build, install, test
+
+```powershell
+cd android
+.\gradlew.bat assembleDebug
+.\gradlew.bat installDebug
+.\gradlew.bat test
+.\gradlew.bat connectedAndroidTest   # requires a booted emulator/device
+```
+
+Launch: `com.internlog.app/.MainActivity`.
+
+### 6.3 Emulator
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd yt2mp3 -no-snapshot -gpu swiftshader_indirect
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" wait-for-device
+```
+
+The available AVD `yt2mp3` is API 36 (`android-36/default`, x86_64). The `default` image is AOSP and has **no Google Play Services**, so native Google Sign-In cannot complete there even with client IDs.
+
+### 6.4 Release signing
+
+Debug builds use the local debug keystore. Release builds are signed only when `android/keystore.properties` exists with all four values; copy `android/keystore.properties.example`. The file and any keystore are ignored by git. Release builds disable cleartext traffic and use a system-only trust config.
+
+### 6.5 Android Google Sign-In gate
+
+All three values are now verified/configured locally:
+
+- `GOOGLE_ANDROID_CLIENT_ID` in `backend/.env` (verified 2026-12-07)
+- `google.android.client.id` in `android/local.properties`
+- `google.android.serverClientId` in `android/local.properties` (public web client ID)
+
+The Android **Credential Manager flow is implemented** and was live-verified on a physical Galaxy S23 Ultra (Android 16, Play Services) with account reuse and password-login rejection.
+
+A live check needs a Play-enabled device or emulator: the installed `android-36/default` image has no Google Play Services, so Credential Manager cannot complete there. On a USB-connected phone, set `internlog.apiBaseUrl=http://127.0.0.1:5000/api`, rebuild/install, then run `adb reverse tcp:5000 tcp:5000`. Email/password remains available as a fallback.
+
+---
+
+## 7. Tests and build
 
 ```powershell
 cd backend
 npm test
 ```
+
+Backend: **80 tests** (date/time, Increment 3, regression, seed, reports, reminders, Google auth, hardening).
 
 ```powershell
 cd frontend
@@ -155,25 +244,65 @@ npm test
 npm run build
 ```
 
-Expected:
+Frontend: **3 timezone tests** and a successful Vite build.
 
-- Backend: **44 tests passing**
-- Frontend: **3 timezone tests passing**
-- Vite production build succeeds
+```powershell
+cd android
+.\gradlew.bat test
+.\gradlew.bat connectedAndroidTest
+```
+
+Android: **16 JVM tests** and **16 instrumented Compose tests**.
+
+Hardening smoke checks:
+
+```powershell
+# CORS + pagination (after login)
+Invoke-RestMethod -Uri "http://localhost:5000/api/logs?limit=2&page=1" -Headers @{ Authorization = "Bearer $TOKEN" }
+```
+
+Every integration test uses a local mock: Gemini HTTP server, Brevo HTTP server, and Google token/tokeninfo endpoints. No test calls a real provider.
 
 ---
 
-## 7. Demo account
+## 8. Demo account
 
 - **Email:** `student.demo@internlog.edu.ph`
 - **Password:** `InternLog2026!`
 - **Role:** Registered OJT Student (`student`)
 
-The demo account is seeded idempotently when a fresh database is created.
+The demo student, 15 completed logs, 3 journals, and profile are seeded idempotently on a fresh database.
+
+**Reset the local database:** stop the backend, delete `backend/data/internlog.db`, start the backend again.
 
 ---
 
-## 8. Troubleshooting
+## 9. Manual reminder trigger
+
+```powershell
+# with a student JWT in $TOKEN
+Invoke-RestMethod -Method Post -Uri http://localhost:5000/api/reminders/run `
+  -Headers @{ Authorization = "Bearer $TOKEN" }
+```
+
+The trigger only checks the authenticated student and returns `enabled: false` when `ENABLE_REMINDERS` is not `true`.
+
+---
+
+## 10. Live vs mocked integrations
+
+| Integration | Automated tests | Live verification |
+| :--- | :--- | :--- |
+| Gemini | Local mock HTTP server | One live weekly summary call succeeded (`gemini-3.5-flash-lite`, 534-char draft) |
+| Brevo | Local mock HTTP server | One live email accepted (HTTP 201) |
+| Google OAuth | Mock token/tokeninfo endpoints | Consent URL and callback errors verified; sign-in not completed (no Google session) |
+| Android AI | Backend + local Gemini mock on port 5999 | Verified through the emulator |
+| Android Google Sign-In | Backend audience tests + Compose button test | Live success on a physical Galaxy S23 Ultra (Android 16, Play Services) |
+| Reminders | Mock Brevo, all states | Not triggered live; disabled locally |
+
+---
+
+## 11. Troubleshooting
 
 ### Port already in use
 
@@ -181,28 +310,54 @@ Stop the process using port `5000` or `5173`, then restart.
 
 ### `Cannot find module` or missing packages
 
-Run `npm install` inside `backend` and `frontend`.
+Run `npm install` in `backend` and `frontend`.
 
-### Backend starts but login fails
+### Login fails
 
-Check that the backend is running on `http://localhost:5000` and the frontend is using the default API URL.
+Confirm the backend is on `http://localhost:5000` and the frontend uses the default API URL.
 
 ### AI says it is not configured
 
-Add a valid Google AI Studio key to `backend/.env` as `GEMINI_API_KEY`, then restart the backend.
+Add a valid `GEMINI_API_KEY` to `backend/.env`, then restart the backend.
 
-### Reset the local database
+### Google button is missing on the web
 
-Stop the backend, delete `backend/data/internlog.db`, and start the backend again. The schema and demo data will be recreated.
+`frontend/.env.local` must exist with `VITE_GOOGLE_CLIENT_ID`, and Vite must be restarted.
+
+### Google sign-in redirects to an error
+
+The redirect URI in Google Console must exactly match `GOOGLE_REDIRECT_URI`.
+
+### Android app cannot reach the API
+
+- Emulator: `http://10.0.2.2:5000/api`
+- Physical device: machine LAN IP + `/api`
+- Confirm the backend is running and the debug build is installed.
+
+### API returns 429
+
+You hit a rate limit. Wait for `Retry-After` seconds, or raise `GLOBAL_RATE_LIMIT_MAX` / `AUTH_RATE_LIMIT_MAX` locally.
+
+### Browser reports a CORS error
+
+Add the frontend origin to `CORS_ORIGINS` and restart the backend.
+
+### Android PDF share does nothing
+
+Save the summary first; the button is disabled until a saved report exists. Debug builds write to `cache/reports`.
+
+### Android Gradle build cannot find the SDK
+
+Set `sdk.dir` in `android/local.properties`.
 
 ---
 
-## 9. Quick reference
+## 12. Quick reference
 
 | Service | URL |
 | :--- | :--- |
 | Frontend | `http://localhost:5173` |
 | Backend API | `http://localhost:5000` |
 | Health check | `http://localhost:5000/api/health` |
-| Completion report | `docs/Increment-3-Completion-Report.pdf` |
+| Increment 4 report | `docs/Remaining-Features-Report.md` |
 | Full project summary | `PROJECT_SUMMARY.md` |

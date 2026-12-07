@@ -8,13 +8,17 @@ const {
   changePassword,
   forgotPassword,
   verifyResetToken,
-  resetPassword
+  resetPassword,
+  googleAuthUrl,
+  googleAuth
 } = require('../controllers/authController');
 const { authenticateToken } = require('../middleware/auth');
 
 // Public authentication & password recovery endpoints
 router.post('/register', register);
 router.post('/login', login);
+router.get('/google/url', googleAuthUrl);
+router.post('/google', googleAuth);
 router.post('/forgot-password', forgotPassword);
 router.get('/verify-reset-token', verifyResetToken);
 router.post('/reset-password', resetPassword);

@@ -57,6 +57,9 @@ function StatusBadge({ status }) {
 
 export default function TimeLogs() {
   const [logs, setLogs] = useState([]);
+  const [logPage, setLogPage] = useState(1);
+  const [logPagination, setLogPagination] = useState(null);
+  const [loadingMoreLogs, setLoadingMoreLogs] = useState(false);
   const [summary, setSummary] = useState(EMPTY_SUMMARY);
   const [today, setToday] = useState({
     date: getDateInTimeZone(),
@@ -90,31 +93,47 @@ export default function TimeLogs() {
     return () => clearInterval(interval);
   }, []);
 
-  const loadData = useCallback(async (activeFilters = { from: '', to: '' }) => {
-    setLoading(true);
+  const loadData = useCallback(async (
+    activeFilters = { from: '', to: '' },
+    targetPage = 1,
+    append = false
+  ) => {
+    if (append) {
+      setLoadingMoreLogs(true);
+    } else {
+      setLoading(true);
+    }
     setError('');
 
     try {
       const params = new URLSearchParams();
       if (activeFilters.from) params.set('from', activeFilters.from);
       if (activeFilters.to) params.set('to', activeFilters.to);
+      params.set('page', String(targetPage));
+      params.set('limit', '50');
       const query = params.toString();
 
       const [logsRes, todayRes, summaryRes] = await Promise.all([
-        apiRequest(`/logs${query ? `?${query}` : ''}`, { method: 'GET' }),
+        apiRequest(`/logs?${query}`, { method: 'GET' }),
         apiRequest('/logs/today', { method: 'GET' }),
         apiRequest('/logs/summary', { method: 'GET' })
       ]);
 
-      setLogs(logsRes.data?.logs || []);
+      const incoming = logsRes.data?.logs || [];
+      setLogs((previous) => (append ? [...previous, ...incoming] : incoming));
+      setLogPage(targetPage);
+      setLogPagination(logsRes.data?.pagination || null);
       setToday(todayRes.data || {});
       setSummary(summaryRes.data || EMPTY_SUMMARY);
     } catch (err) {
       setError(err.message || 'Unable to load time logs.');
     } finally {
       setLoading(false);
+      setLoadingMoreLogs(false);
     }
   }, []);
+
+  const loadMoreLogs = () => loadData(filters, logPage + 1, true);
 
   useEffect(() => {
     loadData({ from: '', to: '' });
@@ -136,14 +155,14 @@ export default function TimeLogs() {
   const handleApplyFilters = (event) => {
     event.preventDefault();
     setSuccess('');
-    loadData(filters);
+    loadData(filters, 1);
   };
 
   const handleClearFilters = () => {
     const cleared = { from: '', to: '' };
     setFilters(cleared);
     setSuccess('');
-    loadData(cleared);
+    loadData(cleared, 1);
   };
 
   const handleTimeIn = async (event) => {
@@ -178,10 +197,10 @@ export default function TimeLogs() {
       });
       setSuccess(res.message || 'Time In recorded successfully.');
       setTimeOutValue(getTimeInTimeZone());
-      await loadData(filters);
+      await loadData(filters, 1);
     } catch (err) {
       if (err.status === 409) {
-        await loadData(filters);
+        await loadData(filters, 1);
       }
       setError(err.message || 'Unable to record Time In.');
     } finally {
@@ -206,7 +225,7 @@ export default function TimeLogs() {
         body: JSON.stringify({ time_out: timeOutValue })
       });
       setSuccess(res.message || 'Time Out recorded successfully.');
-      await loadData(filters);
+      await loadData(filters, 1);
     } catch (err) {
       setError(err.message || 'Unable to record Time Out.');
     } finally {
@@ -258,7 +277,7 @@ export default function TimeLogs() {
       });
       setSuccess(res.message || 'Time log updated successfully.');
       closeEdit();
-      await loadData(filters);
+      await loadData(filters, 1);
     } catch (err) {
       setEditError(err.message || 'Unable to update the time log.');
     } finally {
@@ -279,7 +298,7 @@ export default function TimeLogs() {
       const res = await apiRequest(`/logs/${log.log_id}`, { method: 'DELETE' });
       setSuccess(res.message || 'Time log deleted successfully.');
       if (editLog?.log_id === log.log_id) closeEdit();
-      await loadData(filters);
+      await loadData(filters, 1);
     } catch (err) {
       setError(err.message || 'Unable to delete the time log.');
     } finally {
@@ -757,6 +776,19 @@ export default function TimeLogs() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {!loading && logs.length > 0 && logPagination?.has_more && (
+            <div style={{ marginTop: '0.8rem', textAlign: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={loadMoreLogs}
+                disabled={loadingMoreLogs}
+              >
+                {loadingMoreLogs ? 'Loading...' : 'Load More Logs'}
+              </button>
             </div>
           )}
         </div>

@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { queryOne, queryAll, execute } = require('../config/db');
+const { queryOne, queryAll, execute, transaction } = require('../config/db');
 const {
   getDateInTimeZone,
   isValidDateString,
@@ -8,6 +8,7 @@ const {
   minutesToHours
 } = require('../utils/dateTime');
 const { isIntegerInRange } = require('../utils/validation');
+const { parsePagination, buildPagination } = require('../utils/pagination');
 const { getMetrics, recalculateProfileCache } = require('../services/metricsService');
 
 const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Manila';
@@ -256,14 +257,16 @@ function timeOut(req, res) {
     }
 
     const now = new Date().toISOString();
-    execute(
-      `UPDATE daily_time_logs
-       SET time_out = ?, rendered_minutes = ?, status = 'completed', updated_at = ?
-       WHERE log_id = ? AND user_id = ?`,
-      [time_out, renderedMinutes, now, logId, userId]
-    );
+    transaction(() => {
+      execute(
+        `UPDATE daily_time_logs
+         SET time_out = ?, rendered_minutes = ?, status = 'completed', updated_at = ?
+         WHERE log_id = ? AND user_id = ?`,
+        [time_out, renderedMinutes, now, logId, userId]
+      );
 
-    recalculateProfileCache(userId);
+      recalculateProfileCache(userId);
+    });
 
     const updated = queryOne('SELECT * FROM daily_time_logs WHERE log_id = ? AND user_id = ?', [
       logId,
@@ -314,33 +317,49 @@ function listLogs(req, res) {
       });
     }
 
-    let sql = 'SELECT * FROM daily_time_logs WHERE user_id = ?';
+    let pagination;
+    try {
+      pagination = parsePagination(req.query);
+    } catch (error) {
+      if (error instanceof RangeError) {
+        return res.status(400).json({ success: false, message: error.message });
+      }
+      throw error;
+    }
+
+    let where = 'WHERE user_id = ?';
     const params = [userId];
 
     if (from) {
-      sql += ' AND log_date >= ?';
+      where += ' AND log_date >= ?';
       params.push(from);
     }
 
     if (to) {
-      sql += ' AND log_date <= ?';
+      where += ' AND log_date <= ?';
       params.push(to);
     }
 
-    sql += ' ORDER BY log_date DESC, created_at DESC';
-
-    const rows = queryAll(sql, params);
-    const filteredMinutes = rows.reduce(
-      (total, row) => total + Number(row.rendered_minutes || 0),
-      0
+    const totalRow = queryOne(`SELECT COUNT(*) AS count FROM daily_time_logs ${where}`, params);
+    const minutesRow = queryOne(
+      `SELECT COALESCE(SUM(rendered_minutes), 0) AS minutes FROM daily_time_logs ${where}`,
+      params
     );
+    const rows = queryAll(
+      `SELECT * FROM daily_time_logs ${where}
+       ORDER BY log_date DESC, created_at DESC
+       LIMIT ? OFFSET ?`,
+      [...params, pagination.limit, pagination.offset]
+    );
+    const total = Number(totalRow?.count || 0);
 
     return res.status(200).json({
       success: true,
       data: {
         logs: rows.map(serializeLog),
         summary: getMetrics(userId),
-        filtered_hours: minutesToHours(filteredMinutes)
+        filtered_hours: minutesToHours(Number(minutesRow?.minutes || 0)),
+        pagination: buildPagination(pagination.page, pagination.limit, total)
       }
     });
   } catch (error) {
@@ -490,25 +509,27 @@ function updateLog(req, res) {
     }
 
     const now = new Date().toISOString();
-    execute(
-      `UPDATE daily_time_logs
-       SET log_date = ?, time_in = ?, time_out = ?, break_minutes = ?,
-           rendered_minutes = ?, status = ?, updated_at = ?
-       WHERE log_id = ? AND user_id = ?`,
-      [
-        newLogDate,
-        newTimeIn,
-        normalizedTimeOut,
-        Number(newBreakMinutes),
-        renderedMinutes,
-        status,
-        now,
-        logId,
-        userId
-      ]
-    );
+    transaction(() => {
+      execute(
+        `UPDATE daily_time_logs
+         SET log_date = ?, time_in = ?, time_out = ?, break_minutes = ?,
+             rendered_minutes = ?, status = ?, updated_at = ?
+         WHERE log_id = ? AND user_id = ?`,
+        [
+          newLogDate,
+          newTimeIn,
+          normalizedTimeOut,
+          Number(newBreakMinutes),
+          renderedMinutes,
+          status,
+          now,
+          logId,
+          userId
+        ]
+      );
 
-    recalculateProfileCache(userId);
+      recalculateProfileCache(userId);
+    });
 
     const updated = queryOne('SELECT * FROM daily_time_logs WHERE log_id = ? AND user_id = ?', [
       logId,
@@ -555,8 +576,10 @@ function deleteLog(req, res) {
       });
     }
 
-    execute('DELETE FROM daily_time_logs WHERE log_id = ? AND user_id = ?', [logId, userId]);
-    recalculateProfileCache(userId);
+    transaction(() => {
+      execute('DELETE FROM daily_time_logs WHERE log_id = ? AND user_id = ?', [logId, userId]);
+      recalculateProfileCache(userId);
+    });
 
     return res.status(200).json({
       success: true,

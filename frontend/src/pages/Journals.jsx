@@ -38,6 +38,9 @@ const EMPTY_FORM = {
 
 export default function Journals() {
   const [journals, setJournals] = useState([]);
+  const [journalPage, setJournalPage] = useState(1);
+  const [journalPagination, setJournalPagination] = useState(null);
+  const [loadingMoreJournals, setLoadingMoreJournals] = useState(false);
   const [filters, setFilters] = useState({ q: '', from: '', to: '' });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -51,8 +54,16 @@ export default function Journals() {
   const [aiError, setAiError] = useState('');
   const [aiDraft, setAiDraft] = useState(false);
 
-  const loadJournals = useCallback(async (activeFilters = { q: '', from: '', to: '' }) => {
-    setLoading(true);
+  const loadJournals = useCallback(async (
+    activeFilters = { q: '', from: '', to: '' },
+    targetPage = 1,
+    append = false
+  ) => {
+    if (append) {
+      setLoadingMoreJournals(true);
+    } else {
+      setLoading(true);
+    }
     setError('');
 
     try {
@@ -60,16 +71,24 @@ export default function Journals() {
       if (activeFilters.q.trim()) params.set('q', activeFilters.q.trim());
       if (activeFilters.from) params.set('from', activeFilters.from);
       if (activeFilters.to) params.set('to', activeFilters.to);
+      params.set('page', String(targetPage));
+      params.set('limit', '50');
       const query = params.toString();
 
-      const res = await apiRequest(`/journals${query ? `?${query}` : ''}`, { method: 'GET' });
-      setJournals(res.data?.journals || []);
+      const res = await apiRequest(`/journals?${query}`, { method: 'GET' });
+      const incoming = res.data?.journals || [];
+      setJournals((previous) => (append ? [...previous, ...incoming] : incoming));
+      setJournalPage(targetPage);
+      setJournalPagination(res.data?.pagination || null);
     } catch (err) {
       setError(err.message || 'Unable to load journal entries.');
     } finally {
       setLoading(false);
+      setLoadingMoreJournals(false);
     }
   }, []);
+
+  const loadMoreJournals = () => loadJournals(filters, journalPage + 1, true);
 
   useEffect(() => {
     loadJournals({ q: '', from: '', to: '' });
@@ -113,14 +132,14 @@ export default function Journals() {
   const handleSearch = (event) => {
     event.preventDefault();
     setSuccess('');
-    loadJournals(filters);
+    loadJournals(filters, 1);
   };
 
   const handleClearFilters = () => {
     const cleared = { q: '', from: '', to: '' };
     setFilters(cleared);
     setSuccess('');
-    loadJournals(cleared);
+    loadJournals(cleared, 1);
   };
 
   const updateForm = (field, value) => {
@@ -201,7 +220,7 @@ export default function Journals() {
 
       setSuccess(res.message || 'Journal entry saved successfully.');
       closeEditor();
-      await loadJournals(filters);
+      await loadJournals(filters, 1);
     } catch (err) {
       setEditorError(err.message || 'Unable to save the journal entry.');
     } finally {
@@ -221,7 +240,7 @@ export default function Journals() {
       const res = await apiRequest(`/journals/${journal.journal_id}`, { method: 'DELETE' });
       setSuccess(res.message || 'Journal entry deleted successfully.');
       if (editingId === journal.journal_id) closeEditor();
-      await loadJournals(filters);
+      await loadJournals(filters, 1);
     } catch (err) {
       setError(err.message || 'Unable to delete the journal entry.');
     }
@@ -432,6 +451,19 @@ export default function Journals() {
                     </div>
                   </article>
                 ))}
+              </div>
+            )}
+
+            {!loading && journals.length > 0 && journalPagination?.has_more && (
+              <div style={{ marginTop: '0.8rem', textAlign: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={loadMoreJournals}
+                  disabled={loadingMoreJournals}
+                >
+                  {loadingMoreJournals ? 'Loading...' : 'Load More Entries'}
+                </button>
               </div>
             )}
           </div>
