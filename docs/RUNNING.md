@@ -208,9 +208,9 @@ All three values are now verified/configured locally:
 - `google.android.client.id` in `android/local.properties`
 - `google.android.serverClientId` in `android/local.properties` (public web client ID)
 
-The backend `id_token` endpoint is implemented and accepts Android/web audiences. The Android **Credential Manager UI flow is not implemented yet**, so the Google button remains hidden until that work is approved. A live check also needs a Play-enabled device or emulator; the installed `android-36/default` image has no Google Play Services.
+The Android **Credential Manager flow is implemented** and was live-verified on a physical Galaxy S23 Ultra (Android 16, Play Services) with account reuse and password-login rejection.
 
-Until then, email/password works and the backend ID-token endpoint stays covered by tests.
+A live check needs a Play-enabled device or emulator: the installed `android-36/default` image has no Google Play Services, so Credential Manager cannot complete there. On a USB-connected phone, set `internlog.apiBaseUrl=http://127.0.0.1:5000/api`, rebuild/install, then run `adb reverse tcp:5000 tcp:5000`. Email/password remains available as a fallback.
 
 ---
 
@@ -237,7 +237,7 @@ cd android
 .\gradlew.bat connectedAndroidTest
 ```
 
-Android: **15 JVM tests** and **15 instrumented Compose tests**.
+Android: **16 JVM tests** and **16 instrumented Compose tests**.
 
 Every integration test uses a local mock: Gemini HTTP server, Brevo HTTP server, and Google token/tokeninfo endpoints. No test calls a real provider.
 
@@ -275,6 +275,7 @@ The trigger only checks the authenticated student and returns `enabled: false` w
 | Brevo | Local mock HTTP server | One live email accepted (HTTP 201) |
 | Google OAuth | Mock token/tokeninfo endpoints | Consent URL and callback errors verified; sign-in not completed (no Google session) |
 | Android AI | Backend + local Gemini mock on port 5999 | Verified through the emulator |
+| Android Google Sign-In | Backend audience tests + Compose button test | Live success on a physical Galaxy S23 Ultra (Android 16, Play Services) |
 | Reminders | Mock Brevo, all states | Not triggered live; disabled locally |
 
 ---

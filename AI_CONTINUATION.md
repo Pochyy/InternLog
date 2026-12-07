@@ -141,7 +141,19 @@
   * Google web: consent URL and callback error states verified; live login could not complete because the automation browser had no Google session.
   * Android on API 36 AVD `yt2mp3`: full workflow verified against the local backend; AI verified through a local Gemini-compatible mock on port 5999; PDF filename and `%PDF` bytes verified; no app crashes in the crash buffer.
   * Only one emulator image (`android-36/default`) is installed, so one OS configuration was run.
-* **Deferred:** all hardening items in README §2.5 (CORS, sql.js transactions, pagination, token versioning, general rate limiting, Android release hardening, scheduler locking). Android Google Sign-In stays pending until the user supplies an Android OAuth client ID for `com.internlog.app` + debug SHA-1 `7B:AB:AC:8D:B4:C8:9B:A0:E8:FC:E8:DF:9E:BF:F4:8E:A3:BD:08:D8`.
+* **Deferred:** all hardening items in README §2.5 (CORS, sql.js transactions, pagination, token versioning, general rate limiting, Android release hardening, scheduler locking). Android Google Sign-In was completed and live-verified in Session 7.
+
+### Session 7: Android Google Sign-In — Implementation and Live Phone Verification
+* **Timestamp:** 2026-12-07
+* **Implementation:**
+  * Added `androidx.credentials:credentials:1.5.0`, `credentials-play-services-auth:1.5.0`, and `com.google.android.libraries.identity.googleid:googleid:1.1.1`.
+  * New `ui/auth/GoogleSignInClient.kt` requests a Google ID token with `GetGoogleIdOption` (`filterByAuthorizedAccounts=false`, `autoSelect=false`, `serverClientId=BuildConfig.GOOGLE_WEB_CLIENT_ID`) and maps cancellation, no-account, provider, and parsing errors to readable messages.
+  * `LoginViewModel.onGoogleIdToken` exchanges the token through the existing `AuthRepository.signInWithGoogle`; `reportGoogleError` surfaces failures. `LoginScreen` supplies an Activity context, wires the callback, and keeps the button disabled while a sign-in is pending.
+  * The Google button renders only when both public BuildConfig IDs are non-blank.
+* **Config verification:** `GOOGLE_ANDROID_CLIENT_ID` in `backend/.env` is present (72 chars, `*.apps.googleusercontent.com`); the same public value was copied to `android/local.properties`; the backend was restarted. A dummy ID token now returns `401 Invalid Google credential` (configured) instead of `503`.
+* **Live verification (physical device):** Galaxy S23 Ultra `SM-S918B`, Android 16 (SDK 36), Play Services 26.48.31. USB reverse mapped `127.0.0.1:5000`; the debug app used `http://127.0.0.1:5000/api`. Google sign-in with `fropachino@gmail.com` created exactly one Google-only student, returned to the dashboard, and logged `POST /api/auth/google -> 200` plus `GET /api/auth/me -> 200`. A second sign-in reused the same user (1 matching row, 1 distinct `google_id`, total users unchanged at 6). Password login for the Google-only account returns `401`.
+* **Tests:** 16 JVM (added the Google exchange repository test) and 16 instrumented Compose (added the Google button callback test) passing on the phone; backend remains 72 and frontend 3.
+* **Caveat:** the API 36 AOSP emulator cannot complete Credential Manager (no Play Services). Phone testing requires `internlog.apiBaseUrl=http://127.0.0.1:5000/api` plus `adb reverse tcp:5000 tcp:5000`; `local.properties` stays ignored.
 
 ---
 
@@ -229,7 +241,7 @@ Increment 4 is implemented, merged into `develop`, tested, and live-verified to 
 * Brevo reminders with duplicate prevention, retryable failures, scheduler, and a safe manual trigger.
 * Google OAuth web sign-in plus the Android ID-token backend path.
 * Android client covering auth, dashboard, OJT setup, time logs, journals + AI, profile, reports, and PDF share.
-* Regression coverage for Increments 1–3 plus the new report, reminder, and Google suites. Final totals: 72 backend, 3 frontend, 15 Android JVM, and 15 instrumented Compose tests.
+* Regression coverage for Increments 1–3 plus the new report, reminder, and Google suites. Final totals: 72 backend, 3 frontend, 16 Android JVM, and 16 instrumented Compose tests.
 
 ### 5.2 Next Increment: Hardening (do not mix with features)
 1. Restrict CORS to the configured frontend origin.
@@ -241,7 +253,7 @@ Increment 4 is implemented, merged into `develop`, tested, and live-verified to 
 7. Add multi-instance scheduler locking if the API is ever scaled horizontally.
 
 ### 5.3 Pending External Configuration
-* **Android Google Sign-In:** the Android OAuth client ID was verified on 2026-12-07 (72 chars, `*.apps.googleusercontent.com`) and is configured in `backend/.env` (`GOOGLE_ANDROID_CLIENT_ID`) and `android/local.properties` (`google.android.client.id`). `google.android.serverClientId` is set to the public web client ID. The backend `id_token` path is implemented and accepts Android/web audiences. **Still pending:** the Credential Manager UI flow is not implemented, so the Android button stays hidden. Implementing it needs approval and a Play-enabled device/emulator for a live check (the installed AOSP image has no Play Services).
+* **Android Google Sign-In: complete.** The client ID is verified and configured in `backend/.env` and `android/local.properties`; the Credential Manager flow is implemented and was live-verified on a physical Galaxy S23 Ultra (Android 16, Play Services) with `fropachino@gmail.com`. The API 36 AOSP emulator still cannot complete Credential Manager because it has no Play Services.
 * **Google web live login:** the consent screen is reachable; completing it needs a signed-in Google account in the test browser.
 * **Second Android OS configuration:** only the API 36 AVD exists; no second image was downloaded.
 
@@ -263,7 +275,7 @@ cd android; .\gradlew.bat assembleDebug; .\gradlew.bat test; .\gradlew.bat conne
 
 ### 5.6 Recommended Follow-Up
 * Complete the hardening queue in §5.2.
-* Configure the Android OAuth client and run one live Android Google Sign-In check on a Play-enabled device.
+* Re-run the phone Google check after changing OAuth clients or signing keys.
 * Re-run the Android suite after any design-system changes.
 
 ### 5.3 Live AI Verification Note

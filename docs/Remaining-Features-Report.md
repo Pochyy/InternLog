@@ -1,6 +1,6 @@
 # InternLog Increment 4 — Remaining Features & Parity Report
 
-**Date:** December 6, 2026  
+**Date:** December 7, 2026  
 **Branch integrated:** `develop` (all Increment 4 work merged; `main` remains at `a81cd63`)  
 **Scope:** FR-4.1–4.5 weekly reports, FR-5.1–5.5 Brevo reminders, FR-1.1 Google OAuth 2.0, and the companion Android client with student-workflow parity.
 
@@ -21,8 +21,8 @@
 | FR-5.4 | Duplicate prevention | Complete | `notification_logs` unique key + repeat-call tests |
 | FR-5.5 | Scheduler and safe manual trigger | Complete | 15-minute scheduler, `ENABLE_REMINDERS` gate, 401/403 tests |
 | FR-1.1 | Google OAuth 2.0 | Complete (web); live login blocked at Google prompt | OAuth URL, code exchange, audience, linking tests |
-| Android | Auth, dashboard, OJT setup, time logs, journals + AI, profile, reports + PDF | Complete | 15 JVM + 15 instrumented tests; emulator walkthrough |
-| Android Google | Native Google Sign-In | Client ID verified/configured; Credential Manager flow **pending approval** | Button hidden; backend ID-token path implemented and tested |
+| Android | Auth, dashboard, OJT setup, time logs, journals + AI, profile, reports + PDF | Complete | 16 JVM + 16 instrumented tests; emulator walkthrough |
+| Android Google | Native Google Sign-In | **Complete**; live-verified on a physical device | Credential Manager + backend exchange; account reuse; password login rejected |
 
 ---
 
@@ -33,8 +33,8 @@
 | Backend | `cd backend; npm test` | **72 passing, 0 failing** |
 | Frontend | `cd frontend; npm test` | **3 passing** |
 | Frontend build | `cd frontend; npm run build` | Vite build succeeds |
-| Android JVM | `cd android; .\gradlew.bat test` | **15 passing** |
-| Android instrumented | `cd android; .\gradlew.bat connectedAndroidTest` | **15 passing** on API 36 AVD `yt2mp3` |
+| Android JVM | `cd android; .\gradlew.bat test` | **16 passing** |
+| Android instrumented | `cd android; .\gradlew.bat connectedAndroidTest` | **16 passing** on the Galaxy S23 Ultra (API 36) |
 | Android build | `cd android; .\gradlew.bat assembleDebug` | Debug APK produced |
 
 Backend additions: `reports.test.js` (10), `reminders.test.js` (10), `googleAuth.test.js` (8). All provider calls in tests target local mocks.
@@ -48,7 +48,7 @@ Backend additions: `reports.test.js` (10), `reminders.test.js` (10), `googleAuth
 | Gemini weekly summary | Local HTTP mock | Exactly 1 call | Success; model `gemini-3.5-flash-lite`; 534-character draft; `persisted: false` |
 | Brevo email | Local HTTP mock | Exactly 1 send | HTTP 201; message id `<202612061137.63215301752@smtp-relay.mailin.fr>` |
 | Google OAuth web | Mock token/tokeninfo | Consent URL + callback states | Sign-in page reached; live login not completed (no Google session in the automation browser) |
-| Google OAuth Android | Mock tokeninfo | Not run | Pending Android OAuth client; AOSP image also lacks Play Services |
+| Google OAuth Android | Mock tokeninfo + Compose button test | Live on a physical phone | Success with `fropachino@gmail.com`; account reused; password login rejected |
 | Android AI notes | Backend + local Gemini mock (port 5999) | Emulator walkthrough | Mock draft returned through the real backend; draft edited and saved |
 | Reminders | Mock Brevo, all states | Not triggered live | `ENABLE_REMINDERS=false` locally |
 
@@ -105,6 +105,7 @@ No real provider key, token, or client secret appears in this report or the repo
 | `feature/android-dashboard-time-logs` | `https://github.com/Pochyy/InternLog/compare/develop...feature/android-dashboard-time-logs` |
 | `feature/android-journals-ai` | `https://github.com/Pochyy/InternLog/compare/develop...feature/android-journals-ai` |
 | `feature/android-profile-reports` | `https://github.com/Pochyy/InternLog/compare/develop...feature/android-profile-reports` |
+| `feature/android-google-signin` | `https://github.com/Pochyy/InternLog/compare/develop...feature/android-google-signin` |
 | `fix/android-resume-refresh` | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-resume-refresh` |
 | `fix/android-pdf-download` | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-pdf-download` |
 | `fix/android-ojt-edit-entry` | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-ojt-edit-entry` |
@@ -113,28 +114,40 @@ No real provider key, token, or client secret appears in this report or the repo
 
 ---
 
-## 6. Pending External Configuration
+## 6. External Configuration Status
 
-**Android Google Sign-In — update 2026-12-07**
+No external configuration is pending for this increment. Android Google Sign-In is complete.
 
-The Android OAuth client ID was verified (72 characters, `*.apps.googleusercontent.com`) and is now configured in:
+**Android Google Sign-In — complete (updated 2026-12-07)**
 
-1. `backend/.env` → `GOOGLE_ANDROID_CLIENT_ID` (running backend restarted and verified: the Android path returns `401 Invalid Google credential` for a bad token, not `503`)
+The Android OAuth client ID was verified (72 characters, `*.apps.googleusercontent.com`) and is configured in:
+
+1. `backend/.env` → `GOOGLE_ANDROID_CLIENT_ID` (backend restarted; a dummy token now returns `401`, not `503`)
 2. `android/local.properties` → `google.android.client.id` (matches the backend value)
 3. `android/local.properties` → `google.android.serverClientId` (public web client ID)
 
-The debug BuildConfig now contains both non-blank client IDs. The backend `id_token` endpoint accepts the Android and web audiences.
+The Credential Manager flow is implemented:
 
-**Still pending approval:** the Android Credential Manager UI flow is not implemented, so the Google button remains hidden. Implementing it also needs a Play-enabled device/emulator for a live check; the installed AOSP image has no Play Services.
+- `GoogleSignInClient` uses `GetGoogleIdOption` with the web client as `serverClientId`, `filterByAuthorizedAccounts=false`, and `autoSelect=false`.
+- `LoginViewModel` exchanges the returned ID token through `POST /api/auth/google`; cancellation, no-account, provider, and parsing errors render inline.
+- The button renders only when both public BuildConfig IDs are non-blank and stays disabled during sign-in.
 
-**Google web live login** reached Google's sign-in prompt but could not complete because the automation browser had no signed-in Google account. The consent URL, state, redirect URI, callback error handling, code exchange, and account linking are implemented and covered by mocked tests.
+**Live verification (physical Galaxy S23 Ultra, Android 16, Play Services 26.48.31):**
+
+- Google sign-in for `fropachino@gmail.com` created one Google-only student and returned to the dashboard.
+- `POST /api/auth/google -> 200`, `GET /api/auth/me -> 200`.
+- A second sign-in reused the same user: 1 matching row, 1 distinct `google_id`, total users unchanged (6).
+- Password login for the Google-only account returns `401`.
+- USB reverse (`adb reverse tcp:5000 tcp:5000`) plus `internlog.apiBaseUrl=http://127.0.0.1:5000/api` was used for the phone build.
+
+The API 36 AOSP emulator still cannot complete Credential Manager because it lacks Google Play Services.
 
 ---
 
 ## 7. Known Limitations
 
 - Google web live login is not proven end to end on this machine (requires an interactive Google account).
-- Android Google Sign-In: the client ID is verified/configured, but the Credential Manager UI flow is not implemented (button hidden) and a live check requires a Play-enabled device/emulator.
+- Android Google Sign-In is live-verified on the physical phone; the AOSP emulator cannot complete Credential Manager (no Play Services).
 - Only one Android OS configuration (API 36 AOSP) is available.
 - Reminders are disabled locally; scheduled delivery was verified through tests, not live ticks.
 - Demo database drift: existing local data had no logs in `2026-11-23`..`2026-11-29`, so that week correctly reported 0.0 h.
@@ -165,6 +178,7 @@ No hardening branch or Hardening Report was created, per the approved plan.
 | JDK | 17 (`Eclipse Adoptium`) |
 | Android SDK | `C:\Users\lario\AppData\Local\Android\Sdk` |
 | AVD | `yt2mp3`, API 36, x86_64 (`android-36/default`) |
+| Physical device | Galaxy S23 Ultra `SM-S918B`, Android 16 (SDK 36), Play Services 26.48.31 |
 | Gradle | 8.14.3 wrapper |
 | Backend / frontend | `http://localhost:5000` / `http://localhost:5173` |
 | Emulator API base | `http://10.0.2.2:5000/api` |
