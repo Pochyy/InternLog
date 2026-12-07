@@ -516,7 +516,7 @@ Known limitation: password reset/change revokes the current token but not every 
 - `backend/tests/reminders.test.js` — Brevo mock sends, duplicates, failures, disabled mode, weekly reminders.
 - `backend/tests/googleAuth.test.js` — OAuth URL, code exchange, audiences, linking, config gaps.
 
-Current suites: **72 backend tests**, **3 frontend tests**, **15 Android JVM tests**, and **15 Android instrumented Compose tests** all passing.
+Current suites: **72 backend tests**, **3 frontend tests**, **16 Android JVM tests**, and **16 Android instrumented Compose tests** all passing.
 
 ### Browser Verification
 
@@ -538,7 +538,7 @@ Current suites: **72 backend tests**, **3 frontend tests**, **15 Android JVM tes
 - Android on the API 36 emulator: login, dashboard, OJT setup edit, time in/out, history edit/delete, journal create/search/date filter/AI draft/save/delete, profile save, reports detail/save, PDF share sheet.
 - Android AI was verified through the real backend paired with a local Gemini-compatible mock.
 - Google web live sign-in reached Google's consent screen but could not complete because the automation browser has no signed-in Google account; callback error states were verified and automated tests mock Google endpoints.
-- The Android OAuth client ID is verified and configured in `backend/.env` and `android/local.properties`. The backend accepts Android ID tokens; the Credential Manager UI flow is not implemented yet, so the Android Google button remains hidden pending approval.
+- Android Google Sign-In is complete: Credential Manager requests an ID token with the public web client as `serverClientId`, the backend exchanges it, and the same account is reused on repeat sign-in. Live-verified on a physical Galaxy S23 Ultra (Android 16, Play Services); password login for the Google-only account returns `401`.
 
 ---
 
@@ -562,7 +562,7 @@ Current suites: **72 backend tests**, **3 frontend tests**, **15 Android JVM tes
 | 4 | Brevo reminders with duplicate prevention | Complete; disabled locally |
 | 4 | Google OAuth 2.0 web sign-in | Complete; live check blocked at Google sign-in |
 | 4 | Android client (student workflow) | Complete |
-| 4 | Android Google Sign-In | Client ID verified/configured; Credential Manager flow pending approval |
+| 4 | Android Google Sign-In | Complete; live-verified on a physical device |
 | 4 | Increment 4 status report | `docs/Remaining-Features-Report.md` |
 | Next | Hardening increment | Deferred; see README §2.5 |
 
@@ -581,6 +581,7 @@ No pull requests were created: `gh` is unavailable and the browser's GitHub sess
 | `feature/android-dashboard-time-logs` | Dashboard, OJT setup, time logs |
 | `feature/android-journals-ai` | Journals and AI drafts |
 | `feature/android-profile-reports` | Profile, reports, PDF sharing |
+| `feature/android-google-signin` | Credential Manager Google sign-in |
 | `fix/android-resume-refresh` | Live-verification fix |
 | `fix/android-pdf-download` | Live-verification fix |
 | `fix/android-ojt-edit-entry` | Live-verification fix |

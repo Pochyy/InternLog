@@ -90,4 +90,26 @@ class LoginScreenTest {
 
         composeRule.onNodeWithText("Invalid credentials.").assertExists()
     }
+
+    @Test
+    fun googleButtonRendersAndInvokesCallback() {
+        var clicks = 0
+
+        composeRule.setContent {
+            LoginContent(
+                state = LoginUiState(googleAvailable = true),
+                onEmailChange = {},
+                onPasswordChange = {},
+                onTogglePassword = {},
+                onSubmit = {},
+                onRegister = {},
+                onForgotPassword = {},
+                onGoogleSignIn = { clicks += 1 }
+            )
+        }
+
+        composeRule.onNodeWithTag("login_google").assertExists()
+        composeRule.onNodeWithTag("login_google").performClick()
+        composeRule.runOnIdle { assertEquals(1, clicks) }
+    }
 }

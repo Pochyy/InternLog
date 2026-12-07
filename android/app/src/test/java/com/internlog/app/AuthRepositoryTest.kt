@@ -151,4 +151,27 @@ class AuthRepositoryTest {
         assertNull(sessionManager.currentToken)
         assertEquals("jwt-session", server.takeRequest().getHeader("Authorization")?.removePrefix("Bearer "))
     }
+
+    @Test
+    fun googleSignInPostsIdTokenAndStoresSession() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody(
+                    """{"success":true,"message":"Google sign-in successful.","data":{"token":"jwt-google","user":{"user_id":"g1","full_name":"Google Student","email":"google@test.edu.ph","role":"student"},"ojt_profile":null}}"""
+                )
+        )
+
+        val result = authRepository.signInWithGoogle("test-id-token")
+
+        assertTrue(result.isSuccess)
+        assertEquals("jwt-google", sessionManager.currentToken)
+
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/auth/google", request.path)
+        assertNull(request.getHeader("Authorization"))
+        assertTrue(request.body.readUtf8().contains("\"id_token\":\"test-id-token\""))
+    }
 }
