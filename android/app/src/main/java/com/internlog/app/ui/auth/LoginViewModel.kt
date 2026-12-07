@@ -37,6 +37,32 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
         _state.update { it.copy(showPassword = !it.showPassword) }
     }
 
+    fun onGoogleIdToken(idToken: String, onSuccess: () -> Unit) {
+        if (_state.value.isLoading) return
+
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, error = null) }
+
+            authRepository.signInWithGoogle(idToken)
+                .onSuccess {
+                    _state.update { state -> state.copy(isLoading = false) }
+                    onSuccess()
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            error = error.message ?: "Google sign-in failed. Please try again."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun reportGoogleError(message: String) {
+        _state.update { it.copy(isLoading = false, error = message) }
+    }
+
     fun submit(onSuccess: () -> Unit) {
         val current = _state.value
         if (current.isLoading) return

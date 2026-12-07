@@ -3,6 +3,7 @@ package com.internlog.app.ui.auth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import android.app.Activity
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
@@ -11,13 +12,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen(
@@ -29,6 +33,9 @@ fun LoginScreen(
     val viewModel: LoginViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    val activityContext = LocalContext.current as? Activity
+    val scope = rememberCoroutineScope()
+
     LoginContent(
         state = state,
         onEmailChange = viewModel::onEmailChange,
@@ -36,7 +43,22 @@ fun LoginScreen(
         onTogglePassword = viewModel::toggleShowPassword,
         onSubmit = { viewModel.submit(onLoggedIn) },
         onRegister = onRegister,
-        onForgotPassword = onForgotPassword
+        onForgotPassword = onForgotPassword,
+        onGoogleSignIn = if (state.googleAvailable && activityContext != null) {
+            {
+                scope.launch {
+                    GoogleSignInClient.requestIdToken(activityContext)
+                        .onSuccess { token -> viewModel.onGoogleIdToken(token, onLoggedIn) }
+                        .onFailure { error ->
+                            viewModel.reportGoogleError(
+                                error.message ?: "Google sign-in failed. Please try again."
+                            )
+                        }
+                }
+            }
+        } else {
+            null
+        }
     )
 }
 
@@ -93,9 +115,11 @@ fun LoginContent(
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedButton(
                 onClick = onGoogleSignIn,
+                enabled = !state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
+                    .testTag("login_google")
             ) {
                 Text("Continue with Google")
             }
