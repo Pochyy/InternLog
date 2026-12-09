@@ -547,7 +547,7 @@ The seed also creates 15 completed demo time logs totaling 120 hours and three d
 | `fix/android-ojt-edit-entry` | Reachable OJT setup edit entry | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-ojt-edit-entry` |
 | `feature/hardening` | CORS, rate limits, transactions, token versions, pagination, scheduler lock, release hardening | `https://github.com/Pochyy/InternLog/compare/develop...feature/hardening` |
 
-`main` remains at the Increment 3 release commit; `develop` contains all Increment 4 and hardening work.
+`main` contains all Increment 4 and hardening work and is tagged `increment-4-submission`; `develop` is synced with `main`.
 
 ## 12. Increment 3 Branches and Pull Requests
 

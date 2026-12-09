@@ -120,7 +120,7 @@
   * `feature/android-journals-ai` → merged into `develop`
   * `feature/android-profile-reports` → merged into `develop`
   * `fix/android-resume-refresh`, `fix/android-pdf-download`, `fix/android-ojt-edit-entry` → live-verification fixes merged into `develop`
-  * `main` was not changed (still `a81cd63`); `develop` contains all Increment 4 work.
+  * `main` was not changed during this session; it was merged and tagged in Session 9.
 * **Backend additions:**
   * `weekly_reports` table and index; `reportRoutes`/`reportController`; `reportService` (Monday week blocks, completed-log totals, journal rows, upsert, immutable week on update); `pdfService` (A4 PDF via PDFKit, ASCII-safe text, page numbers); `geminiService` refactored into shared `callGemini` plus weekly summary prompt; default model now `gemini-3.5-flash-lite`; CORS exposes `Content-Disposition`.
   * `notification_logs` table and index; `emailService` (Brevo HTTP client, 10s timeout, controlled errors); `reminderService` (unlogged-day and pending weekly report checks, dedupe/retry, 15-minute scheduler gated by `ENABLE_REMINDERS`); `reminderRoutes`/`reminderController` self-scoped manual trigger.
@@ -157,7 +157,7 @@
 
 ### Session 8: Hardening Increment
 * **Timestamp:** 2026-12-07
-* **Branch:** `feature/hardening` → merged into `develop`; `main` untouched.
+* **Branch:** `feature/hardening` → merged into `develop`; later released to `main` in Session 9.
 * **CORS and rate limits:** `CORS_ORIGINS` allowlist; per-IP fixed-window limiters on `/api` (`GLOBAL_RATE_LIMIT_MAX`, default 1200/15 min) and `/api/auth` (`AUTH_RATE_LIMIT_MAX`, default 100/15 min) with `429` + `Retry-After`; optional `TRUST_PROXY`.
 * **Transactions/persistence:** `transaction()` helper (`BEGIN`/`COMMIT`/`ROLLBACK`, nested joins, synchronous only); persistence deferred to commit; atomic temp-file rename with direct-write fallback; log/profile/auth multi-writes wrapped.
 * **Token versions and cleanup:** `users.token_version` migration + JWT claim; password change/reset increment it; auth middleware rejects older versions; `revoked_tokens.expires_at`; cleanup at startup and every 6 hours; legacy rows pruned after 7 days.
@@ -166,6 +166,13 @@
 * **Android release:** optional signing from ignored `android/keystore.properties`; release manifest `usesCleartextTraffic=false` + system-only network config; `keystore.properties.example`; `assembleRelease` verified.
 * **Tests:** new `backend/tests/hardening.test.js` (8 tests). Totals: 80 backend, 3 frontend, 16 Android JVM, 16 instrumented. Smoke-checked CORS and pagination on the running backend.
 * **Residual risk:** `sql.js` remains single-writer; the scheduler lock only coordinates same-host processes. Release signing needs a real keystore; per-process rate limiters do not share state.
+
+### Session 9: Release Merge, Tag, and Submission Audit
+* **Timestamp:** 2026-12-09
+* **Release:** `develop` merged into `main` with `--no-ff`; tag `increment-4-submission` created and pushed; `develop` synced with `main`.
+* **Housekeeping:** `.gitignore` now ignores runtime scheduler lock files (`backend/data/.internlog-scheduler-locks/`, `*.tmp`); working tree clean.
+* **Final audit:** backend 80 pass, frontend 3 pass + build, Android 16 JVM + 16 instrumented (API 36 AVD), `assembleRelease` succeeds with `usesCleartextTraffic=false`, CORS/pagination smoke checks pass.
+* **Submission status:** complete for the implemented scope. Residual risks remain documented: `sql.js` single-writer, per-process rate limits, unsigned release until a keystore is supplied, and web Google live login not completed.
 
 ---
 
@@ -249,7 +256,7 @@ Shared services:
 
 ## 5. Next Steps & Roadmap
 
-Increment 4 is implemented, merged into `develop`, tested, and live-verified to the extent the environment allows. The next increment is hardening only.
+Increment 4 and the hardening increment are implemented, merged into `main`, tagged `increment-4-submission`, tested, and live-verified to the extent the environment allows.
 
 ### 5.1 Completed in Increment 4
 * Weekly report compilation with editable Gemini summaries and saved reports.

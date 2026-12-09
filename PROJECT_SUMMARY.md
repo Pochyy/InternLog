@@ -3,7 +3,7 @@
 **Repository:** `https://github.com/Pochyy/InternLog.git`  
 **Course:** IT342 — Systems Integration and Architecture 1  
 **Project Name:** InternLog: A Smart OJT Journal and Hours Tracking System  
-**Current Milestone:** Project Development Increment 4 — Weekly Reports, Reminders, Google Sign-In, and Android Client  
+**Current Milestone:** Increment 4 + Hardening — Weekly Reports, Reminders, Google Sign-In, Android Client, and Submission Hardening  
 **Last Updated:** December 6, 2026
 
 ---

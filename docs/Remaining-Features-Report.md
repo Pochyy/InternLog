@@ -1,7 +1,7 @@
 # InternLog Increment 4 — Remaining Features & Parity Report
 
 **Date:** December 7, 2026  
-**Branch integrated:** `develop` (all Increment 4 work merged; `main` remains at `a81cd63`)  
+**Branch integrated:** `main` (Increment 4 + hardening; tag `increment-4-submission`)  
 **Scope:** FR-4.1–4.5 weekly reports, FR-5.1–5.5 Brevo reminders, FR-1.1 Google OAuth 2.0, and the companion Android client with student-workflow parity.
 
 ---
@@ -158,7 +158,7 @@ The API 36 AOSP emulator still cannot complete Credential Manager because it lac
 
 ## 8. Hardening (implemented)
 
-All seven items from the deferred queue were implemented on `feature/hardening` and merged into `develop`:
+All seven items from the deferred queue were implemented on `feature/hardening`, merged into `develop`, and released to `main`:
 
 1. CORS origin allowlist.
 2. `sql.js` transactions and atomic persistence.

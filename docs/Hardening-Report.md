@@ -1,7 +1,7 @@
 # InternLog Hardening Report
 
 **Date:** December 7, 2026  
-**Branch:** `feature/hardening` → merged into `develop`  
+**Branch:** `feature/hardening` → merged into `develop`, then `main`; release tag `increment-4-submission`  
 **Scope:** the seven hardening items previously deferred by the Increment 4 plan.
 
 ---
@@ -119,4 +119,4 @@ keyPassword=change-me
 - No migration to a shared database server.
 - No distributed rate limiter.
 - No release keystore was generated or committed.
-- `main` was not modified; `develop` carries the hardening merge.
+- `main` carries the hardening merge and is tagged `increment-4-submission`; `develop` is synced with `main`.
