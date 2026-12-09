@@ -13,6 +13,7 @@ import TimeLogs from './pages/TimeLogs';
 import Journals from './pages/Journals';
 import Reports from './pages/Reports';
 import UserProfile from './pages/UserProfile';
+import NotFound from './pages/NotFound';
 
 export default function App() {
   return (
@@ -65,7 +66,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
