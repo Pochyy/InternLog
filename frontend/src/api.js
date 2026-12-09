@@ -1,5 +1,27 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+const PUBLIC_AUTH_ENDPOINTS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/forgot-password',
+  '/auth/verify-reset-token',
+  '/auth/reset-password',
+  '/auth/google',
+  '/auth/google/url'
+];
+
+function isPublicAuthEndpoint(endpoint) {
+  return PUBLIC_AUTH_ENDPOINTS.some((path) => endpoint.startsWith(path));
+}
+
+function handleExpiredSession(response, token, endpoint) {
+  if (response.status !== 401 || !token || isPublicAuthEndpoint(endpoint)) return;
+  localStorage.removeItem('internlog_token');
+  if (window.location.pathname !== '/login') {
+    window.location.assign('/login');
+  }
+}
+
 /**
  * Helper to make authenticated JSON API requests to the InternLog backend
  */
