@@ -48,3 +48,7 @@ android/local.properties
 
 # Android release signing configuration (keystores themselves are ignored above)
 android/keystore.properties
+
+# Runtime scheduler lock files (created next to the SQLite file)
+backend/data/.internlog-scheduler-locks/
+backend/data/*.tmp
