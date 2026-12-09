@@ -174,29 +174,52 @@
 * **Final audit:** backend 80 pass, frontend 3 pass + build, Android 16 JVM + 16 instrumented (API 36 AVD), `assembleRelease` succeeds with `usesCleartextTraffic=false`, CORS/pagination smoke checks pass.
 * **Submission status:** complete for the implemented scope. Residual risks remain documented: `sql.js` single-writer, per-process rate limits, unsigned release until a keystore is supplied, and web Google live login not completed.
 
+### Session 10: Spring Boot Migration and Hardening Release
+* **Timestamp:** 2026-12-09
+* **Branches and PRs:**
+  * `hardening/spring-boot-foundation` → PR [#7](https://github.com/Pochyy/InternLog/pull/7), merged into `develop`.
+  * `hardening/frontend-resilience` → PR [#8](https://github.com/Pochyy/InternLog/pull/8), merged into `develop`.
+  * `test/core-feature-tests` → PR [#9](https://github.com/Pochyy/InternLog/pull/9), open for the Google success test and this documentation update.
+  * `release/increment-5` will promote `develop` to `main` after PR #9.
+* **Backend migration:** Express/sql.js replaced with Spring Boot 3.5.16 (Java 17), Spring Security JWT, Spring Data JPA/H2, Bean Validation, a global exception handler, and PDFBox.
+  * Packages: `common`, `config`, `controller`, `domain`, `dto`, `repo`, `service`; entry point `InternLogApplication`.
+  * `ApiResponse` keeps the `{success, message, data}` envelope; `GlobalExceptionHandler` maps validation, auth, not-found, and controlled failures.
+  * `JwtAuthFilter` validates signature, expiry, revoked-token rows, and `token_version`; `/api/**` is authenticated and student-role checked.
+  * CORS is configured from `CORS_ORIGINS`; disallowed origins get `403`. Per-IP filters cover `/api` and `/api/auth`.
+  * Multi-write flows are `@Transactional`; JPA constraints enforce unique profile/log/journal/week/report rows.
+  * Gemini, Brevo, and Google clients use `RestClient` with 10-second timeouts and controlled error mapping.
+  * H2 database files live under `backend/data/`; `JPA_DDL_AUTO=update` locally. Scheduler locking uses a `scheduler_locks` row.
+* **Frontend:** unknown routes now render `NotFound`; authenticated `401` responses clear the token and redirect to `/login`.
+* **Tests:** backend suite is **17/17 passing** (`mvnw.cmd test`): auth/security/CORS, logs/journals, reports/PDF, reminder failure, Gemini failure, Google success, Google failure. Frontend is **3/3** and builds. Android JVM tests remain **16/16**; instrumented tests were last verified at **16/16** on the physical Galaxy S23 Ultra and were not rerun in this session because no device was attached.
+* **Runbook:** `run.ps1` now starts `mvnw.cmd spring-boot:run`; `backend/.env.example` documents `JWT_EXPIRES_HOURS`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `JPA_DDL_AUTO`.
+* **Docs/report:** README, PROJECT_SUMMARY, RUNNING, Remaining-Features-Report, Hardening-Report, and the filled `InternLog-Lariosa-Vinzent-G01-Hardening.pdf` are updated for the Spring Boot stack.
+
 ---
 
 ## 3. Architecture & Code Conventions
 
 ### 3.1 Backend Patterns (`backend/`)
-* **Framework:** Express.js (`backend/src/server.js`) listening on port `5000`.
-* **Database Driver:** `sql.js` (`backend/src/config/db.js`).  
-  * *Important:* SQLite runs in-memory and exports to `backend/data/internlog.db` via `saveDatabase()`.
-  * Always use the exported helper functions:
-    * `queryOne(sql, params)`: returns single object or `null`.
-    * `queryAll(sql, params)`: returns array of objects.
-    * `execute(sql, params)`: runs mutation and automatically calls `saveDatabase()`.
-* **Authentication Middleware:** `backend/src/middleware/auth.js`
-  * `authenticateToken`: extracts Bearer token, verifies JWT, checks against `revoked_tokens` table.
-  * `requireRole(...roles)`: RBAC guard. Default: `requireRole('student')`.
-* **Response Format:** Always adhere to consistent JSON structure:
+* **Framework:** Spring Boot 3.5.16 (Java 17), started by `backend/src/main/java/com/internlog/InternLogApplication.java` on port `5000`.
+* **Packages:**
+  * `config/` — `AppProperties`, `JwtService`, `JwtAuthFilter`, `SecurityConfig`, `RateLimitFilter`, `HttpClientFactory`.
+  * `controller/` — auth, user, profile, log, journal, report, reminder, health.
+  * `service/` — auth, metrics, log, journal, report, PDF, Gemini, email, reminder, Google, seed, token cleanup, scheduler lock.
+  * `domain/` — JPA entities; `repo/` — Spring Data repositories; `dto/Dtos.java` — request/response records.
+  * `common/` — `ApiResponse`, `ApiException`, `GlobalExceptionHandler`, date/page/text helpers.
+* **Database:** Spring Data JPA with H2. Configure with `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `JPA_DDL_AUTO`. Runtime files live under `backend/data/` and are ignored.
+* **Security:** `JwtAuthFilter` validates the bearer token, revoked-token blocklist, expiry, and `token_version`; `/api/**` requires authentication and the `student` role.
+* **Transactions:** multi-write flows use `@Transactional`; do not split an atomic flow across service methods without one.
+* **Response Format:** controllers return `ApiResponse<T>`; keep the envelope consistent:
   ```json
   {
-    "success": true, // or false
+    "success": true,
     "message": "Human readable status message",
-    "data": { ... } // optional payload
+    "data": { }
   }
   ```
+* **Errors:** throw `ApiException(status, message)` for controlled failures; validation errors are mapped by `GlobalExceptionHandler`. Never return a raw exception or stack trace.
+* **External clients:** Gemini, Brevo, and Google use `RestClient` with the shared 10-second timeout factory; map upstream failures to controlled `502`/`504` or provider-specific messages.
+* **Tests:** `backend/src/test/java/com/internlog/` uses `IntegrationTestSupport`, in-memory H2, MockMvc, and MockWebServer. Run `.\mvnw.cmd test` from `backend`.
 
 ### 3.2 Frontend Patterns (`frontend/`)
 * **Framework:** React 18 with Vite (`frontend/src/App.jsx`).
@@ -213,7 +236,7 @@
 
 ## 4. Current Database Schema Summary
 
-The database is defined in `backend/src/config/db.js`. `DB_PATH` is environment-configurable for tests, and `SEED_DEMO=false` disables the demo seed.
+The schema is implemented by JPA entities in `backend/src/main/java/com/internlog/domain/` and generated by Hibernate against H2. `JPA_DDL_AUTO=update` keeps the local schema current; `SEED_DEMO=false` disables the demo seed. The logical tables are unchanged from the feature design, with the Spring Boot names below.
 
 1. **`users` Table:**
    * Columns: `user_id` (TEXT PK), `google_id` (TEXT UNIQUE), `email` (TEXT UNIQUE NOT NULL), `full_name` (TEXT NOT NULL), `password_hash` (TEXT NOT NULL), `role` (TEXT DEFAULT 'student'), `profile_picture_url` (TEXT), `student_id_number` (TEXT), `contact_number` (TEXT), `academic_program` (TEXT), `created_at` (TEXT NOT NULL), `updated_at` (TEXT), `last_login_at` (TEXT), `token_version` (INTEGER DEFAULT 0).
@@ -236,27 +259,32 @@ The database is defined in `backend/src/config/db.js`. `DB_PATH` is environment-
    * Columns: `notification_id` (TEXT PK), `user_id` (TEXT FK -> users), `notification_type` (`unlogged_day` or `pending_weekly_report`), `reference_date` (TEXT NOT NULL), `sent_at` (TEXT), `status` (`pending`/`sent`/`failed`), `provider_message_id` (TEXT), `error_message` (TEXT).
    * Unique constraint: `(user_id, notification_type, reference_date)`.
 
+9. **`scheduler_locks` Table:**
+   * Columns: `lock_name` (TEXT PK), `expires_at` (TIMESTAMP NOT NULL). Used by `SchedulerLockService` to make reminder batches exclusive.
+
 Google identity: `users.google_id` is unique, never returned by the API, and enforced by a partial unique index on migrated databases.
 
 Shared services:
 
-* `backend/src/services/metricsService.js` — rendered minutes/hours, remaining, percentage, actual-average forecast, profile cache, working-day helpers.
-* `backend/src/services/geminiService.js` — shared Gemini REST client, journal polish, weekly summary, timeout, rate limit, missing-key handling.
-* `backend/src/services/reportService.js` — week validation, aggregation, saved reports, PDF detail assembly.
-* `backend/src/services/pdfService.js` — PDFKit A4 weekly report.
-* `backend/src/services/emailService.js` — Brevo client with controlled failures.
-* `backend/src/services/reminderService.js` — reminder checks, notification logs, scheduler.
-* `backend/src/services/googleAuthService.js` — OAuth URL, state, code exchange, ID token verification.
-* `backend/src/services/schedulerLockService.js` — atomic file lock for scheduled reminder runs.
-* `backend/src/services/tokenCleanupService.js` — periodic revoked-token pruning.
-* `backend/src/middleware/rateLimit.js` — per-IP fixed-window limiters.
-* `backend/src/utils/pagination.js` — page/limit parsing and metadata.
+* `service/MetricsService.java` — rendered minutes/hours, remaining, percentage, actual-average forecast, profile cache, working-day helpers.
+* `service/GeminiService.java` — Gemini REST client, journal polish, weekly summary, timeout, per-user AI limit, missing-key handling.
+* `service/ReportService.java` — week validation, aggregation, saved reports, PDF detail assembly.
+* `service/PdfService.java` — PDFBox A4 weekly report.
+* `service/EmailService.java` — Brevo client with controlled failures.
+* `service/ReminderService.java` — reminder checks, notification logs, scheduler.
+* `service/GoogleAuthService.java` — OAuth URL, state, code exchange, ID token verification.
+* `service/SchedulerLockService.java` — atomic database lock for scheduled reminder runs.
+* `service/TokenCleanupService.java` — periodic revoked-token pruning.
+* `config/RateLimitFilter.java` — per-IP fixed-window limiters.
+* `common/PageParams.java` — page/limit parsing and metadata.
+
+The `scheduler_locks` table stores a lock name and expiry; it replaces the old same-host lock file and coordinates reminder runs through the database.
 
 ---
 
 ## 5. Next Steps & Roadmap
 
-Increment 4 and the hardening increment are implemented, merged into `main`, tagged `increment-4-submission`, tested, and live-verified to the extent the environment allows.
+Increment 4 and the Spring Boot hardening increment are implemented, tested, and released through `develop`; the final release PR promotes the verified history to `main`.
 
 ### 5.1 Completed in Increment 4
 * Weekly report compilation with editable Gemini summaries and saved reports.
@@ -264,18 +292,19 @@ Increment 4 and the hardening increment are implemented, merged into `main`, tag
 * Brevo reminders with duplicate prevention, retryable failures, scheduler, and a safe manual trigger.
 * Google OAuth web sign-in plus the Android ID-token backend path.
 * Android client covering auth, dashboard, OJT setup, time logs, journals + AI, profile, reports, and PDF share.
-* Regression coverage for Increments 1–3 plus the new report, reminder, Google, and hardening suites. Final totals: 80 backend, 3 frontend, 16 Android JVM, and 16 instrumented Compose tests.
+* Regression coverage for Increments 1–3 plus the new report, reminder, Google, and hardening suites. Final totals: 17 backend, 3 frontend, 16 Android JVM, and 16 instrumented Compose tests.
 
-### 5.2 Hardening (completed)
-1. CORS allowlist — done (`CORS_ORIGINS`).
-2. `sql.js` transactions + atomic persistence — done.
+### 5.2 Spring Boot Hardening (completed)
+1. Spring Boot 3.5 migration with Spring Security, JPA/H2, Bean Validation, and global error handling — done.
+2. Transactional writes and database constraints — done.
 3. Pagination for logs, journals, and report weeks — done (API + web/Android load-more).
 4. `token_version` revocation + revoked-token cleanup — done.
 5. General API rate limiting — done (`/api` + `/api/auth`).
 6. Android release signing + network hardening — done (keystore input + cleartext-off release manifest).
-7. Scheduler locking — done via atomic file lock.
+7. Database scheduler locking — done via `scheduler_locks`.
+8. Frontend 404 route and 401 redirect — done.
 
-Operational follow-ups: configure `CORS_ORIGINS` for the deployed origin, tune rate limits, provide a release keystore, and keep the API single-writer unless the database is moved to a shared server.
+Operational follow-ups: configure `CORS_ORIGINS` for the deployed origin, tune rate limits, provide a release keystore, and keep the API single-instance unless the database and rate limiting are moved to shared infrastructure.
 
 ### 5.3 Pending External Configuration
 * **Android Google Sign-In: complete.** The client ID is verified and configured in `backend/.env` and `android/local.properties`; the Credential Manager flow is implemented and was live-verified on a physical Galaxy S23 Ultra (Android 16, Play Services) with `fropachino@gmail.com`. The API 36 AOSP emulator still cannot complete Credential Manager because it has no Play Services.
@@ -284,7 +313,7 @@ Operational follow-ups: configure `CORS_ORIGINS` for the deployed origin, tune r
 
 ### 5.4 Exact Verification Commands
 ```powershell
-cd backend; npm test
+cd backend; .\mvnw.cmd test
 cd frontend; npm test; npm run build
 cd android; .\gradlew.bat assembleDebug; .\gradlew.bat test; .\gradlew.bat connectedAndroidTest
 ```
@@ -299,9 +328,9 @@ cd android; .\gradlew.bat assembleDebug; .\gradlew.bat test; .\gradlew.bat conne
 * Completion report and screenshot evidence.
 
 ### 5.6 Recommended Follow-Up
-* Complete the hardening queue in §5.2.
 * Re-run the phone Google check after changing OAuth clients or signing keys.
 * Re-run the Android suite after any design-system changes.
+* Complete live Gemini, Brevo, and web Google checks when credentials/consent are available.
 
 ### 5.3 Live AI Verification Note
 The AI endpoint and UI flow are implemented and covered by backend tests using a Gemini-compatible mock. A live Google AI Studio key must be placed in `backend/.env` as `GEMINI_API_KEY` before claiming live Gemini verification in the final report. Never commit the key.

@@ -6,8 +6,8 @@ Quick runbook for the web app, API, reminders, Google sign-in, and the Android c
 
 ## 1. Prerequisites
 
-- **Node.js 18 or newer**, **npm 9 or newer**
-- **JDK 17** for Android builds
+- **Java 17 (JDK)** for the Spring Boot backend and Android builds
+- **Node.js 18 or newer**, **npm 9 or newer** for the frontend
 - **Android SDK** with platform 36, build-tools, and an emulator image
 
 Check:
@@ -36,7 +36,7 @@ If PowerShell blocks the script:
 powershell -ExecutionPolicy Bypass -File .\run.ps1
 ```
 
-The launcher installs missing dependencies, creates `backend/.env` from `.env.example` if needed, and starts both servers in separate PowerShell windows.
+The launcher installs missing frontend dependencies, creates `backend/.env` from `.env.example` if needed, and starts the Spring Boot API and Vite in separate PowerShell windows.
 
 URLs:
 
@@ -51,9 +51,8 @@ URLs:
 
 ```powershell
 cd backend
-npm install
 Copy-Item .env.example .env   # first time only
-npm start
+.\mvnw.cmd spring-boot:run
 ```
 
 ### Terminal 2 — Frontend
@@ -85,11 +84,17 @@ Three local files are ignored by git and must never be committed:
 ```env
 PORT=5000
 JWT_SECRET=replace-with-a-local-secret
-JWT_EXPIRES_IN=24h
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-3.5-flash-lite
+JWT_EXPIRES_HOURS=24
 APP_TIMEZONE=Asia/Manila
 SEED_DEMO=true
+
+DB_URL=jdbc:h2:file:./data/internlog;AUTO_SERVER=TRUE
+DB_USERNAME=sa
+DB_PASSWORD=
+JPA_DDL_AUTO=update
+
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
 
 BREVO_API_KEY=
 BREVO_SENDER_EMAIL=
@@ -108,13 +113,15 @@ GOOGLE_ANDROID_CLIENT_ID=
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 GLOBAL_RATE_LIMIT_MAX=1200
 AUTH_RATE_LIMIT_MAX=100
-TRUST_PROXY=false
-SCHEDULER_LOCK_TTL_MINUTES=120
 ```
 
 | Variable | Purpose | Default / notes |
 | :--- | :--- | :--- |
 | `JWT_SECRET` | Signs session tokens and OAuth state | Any long local secret |
+| `JWT_EXPIRES_HOURS` | Session lifetime | `24` |
+| `DB_URL` | H2 JDBC URL | `jdbc:h2:file:./data/internlog;AUTO_SERVER=TRUE` |
+| `DB_USERNAME` / `DB_PASSWORD` | H2 credentials | `sa` / empty locally |
+| `JPA_DDL_AUTO` | Hibernate schema strategy | `update` locally |
 | `GEMINI_API_KEY` | Gemini for journal polish and weekly summaries | Missing = clear 503, manual flow still works |
 | `GEMINI_MODEL` | Gemini model id | `gemini-3.5-flash-lite` |
 | `APP_TIMEZONE` | Week/day boundaries | `Asia/Manila` |
@@ -129,11 +136,9 @@ SCHEDULER_LOCK_TTL_MINUTES=120
 | `GOOGLE_CLIENT_ID` / `_SECRET` | Web OAuth client | Needed for web Google sign-in |
 | `GOOGLE_REDIRECT_URI` | Registered callback | Must match Google Console exactly |
 | `GOOGLE_ANDROID_CLIENT_ID` | Android OAuth client | Gate for the Android Google button |
-| `CORS_ORIGINS` | Browser origins allowed by CORS | Comma-separated; default localhost + 127.0.0.1 |
+| `CORS_ORIGINS` | Browser origins allowed by CORS | Comma-separated; disallowed origins get 403 |
 | `GLOBAL_RATE_LIMIT_MAX` | Requests per IP per 15 min on `/api` | Default `1200` |
 | `AUTH_RATE_LIMIT_MAX` | Requests per IP per 15 min on `/api/auth` | Default `100` |
-| `TRUST_PROXY` | Trust one reverse-proxy hop | Keep `false` locally |
-| `SCHEDULER_LOCK_TTL_MINUTES` | Scheduler lock lifetime | Default `120` |
 
 **Brevo free tier:** 300 emails/day. Automated tests use a local HTTP mock; keep live sends to explicit verification runs. `ENABLE_REMINDERS=false` means no scheduled sends.
 
@@ -233,10 +238,10 @@ A live check needs a Play-enabled device or emulator: the installed `android-36/
 
 ```powershell
 cd backend
-npm test
+.\mvnw.cmd test
 ```
 
-Backend: **80 tests** (date/time, Increment 3, regression, seed, reports, reminders, Google auth, hardening).
+Backend: **17 tests** (JUnit 5, Spring Boot Test, MockMvc, MockWebServer): auth/security, CORS, logs, journals, reports/PDF, reminders, Google success/failure, Gemini failure. Tests use in-memory H2 and local HTTP mocks; no live key is needed.
 
 ```powershell
 cd frontend
@@ -273,7 +278,7 @@ Every integration test uses a local mock: Gemini HTTP server, Brevo HTTP server,
 
 The demo student, 15 completed logs, 3 journals, and profile are seeded idempotently on a fresh database.
 
-**Reset the local database:** stop the backend, delete `backend/data/internlog.db`, start the backend again.
+**Reset the local database:** stop the backend, delete `backend/data/internlog.mv.db` and `backend/data/internlog.trace.db`, then start the backend again.
 
 ---
 
@@ -308,9 +313,9 @@ The trigger only checks the authenticated student and returns `enabled: false` w
 
 Stop the process using port `5000` or `5173`, then restart.
 
-### `Cannot find module` or missing packages
+### `Cannot find module` or missing frontend packages
 
-Run `npm install` in `backend` and `frontend`.
+Run `npm install` in `frontend`. Backend dependencies are resolved by the Maven wrapper; run `.\mvnw.cmd test` or `.\mvnw.cmd spring-boot:run` from `backend`.
 
 ### Login fails
 
@@ -360,4 +365,5 @@ Set `sdk.dir` in `android/local.properties`.
 | Backend API | `http://localhost:5000` |
 | Health check | `http://localhost:5000/api/health` |
 | Increment 4 report | `docs/Remaining-Features-Report.md` |
+| Hardening report | `docs/InternLog-Lariosa-Vinzent-G01-Hardening.pdf` |
 | Full project summary | `PROJECT_SUMMARY.md` |
