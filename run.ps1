@@ -8,37 +8,27 @@ $frontend = Join-Path $root 'frontend'
 $backendEnv = Join-Path $backend '.env'
 $backendEnvExample = Join-Path $backend '.env.example'
 
-function Ensure-Dependencies {
-  param(
-    [Parameter(Mandatory = $true)][string]$Path,
-    [Parameter(Mandatory = $true)][string]$Name
-  )
-
-  if (-not (Test-Path (Join-Path $Path 'node_modules'))) {
-    Write-Host "Installing $Name dependencies..." -ForegroundColor Cyan
-    Push-Location $Path
-    try {
-      npm install
-    } finally {
-      Pop-Location
-    }
+if (-not (Test-Path (Join-Path $frontend 'node_modules'))) {
+  Write-Host 'Installing frontend dependencies...' -ForegroundColor Cyan
+  Push-Location $frontend
+  try {
+    npm install
+  } finally {
+    Pop-Location
   }
 }
-
-Ensure-Dependencies -Path $backend -Name 'backend'
-Ensure-Dependencies -Path $frontend -Name 'frontend'
 
 if (-not (Test-Path $backendEnv)) {
   Copy-Item $backendEnvExample $backendEnv
   Write-Host 'Created backend/.env from backend/.env.example.' -ForegroundColor Yellow
-  Write-Host 'Set JWT_SECRET and, for live AI, GEMINI_API_KEY before using the app.' -ForegroundColor Yellow
+  Write-Host 'Set JWT_SECRET and, for live AI/email/Google, the provider keys before using the app.' -ForegroundColor Yellow
 }
 
-Write-Host 'Starting InternLog backend and frontend...' -ForegroundColor Green
+Write-Host 'Starting InternLog Spring Boot backend and Vite frontend...' -ForegroundColor Green
 Start-Process powershell -ArgumentList @(
   '-NoExit',
   '-Command',
-  "Set-Location -LiteralPath '$backend'; npm start"
+  "Set-Location -LiteralPath '$backend'; .\mvnw.cmd spring-boot:run"
 )
 Start-Process powershell -ArgumentList @(
   '-NoExit',

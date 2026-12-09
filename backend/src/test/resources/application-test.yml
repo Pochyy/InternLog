@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:internlog-test;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+app:
+  seed-demo: false
+  jwt:
+    secret: test-secret-test-secret-test-secret-123456
+  gemini:
+    api-key: ""
+  brevo:
+    api-key: ""
+  google:
+    client-id: web-client-id
+    client-secret: web-client-secret
+    redirect-uri: http://localhost:5173/auth/google/callback
+    android-client-id: android-client-id
+  rate-limit:
+    disabled: true
