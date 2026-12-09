@@ -1,14 +1,14 @@
 # InternLog: A Smart OJT Journal and Hours Tracking System
 
 **Course:** IT342 — Systems Integration and Architecture 1  
-**Deliverable:** Project Development Increment 4 — Weekly Reports, Reminders, Google Sign-In, and Android Client  
+**Deliverable:** Project Hardening — Spring Boot Migration, Resilience, and Release Hardening (Increment 4 features retained)  
 **Repository:** `https://github.com/Pochyy/InternLog.git`
 
 ---
 
 ## 1. Project Overview
 
-**InternLog** is a web-based On-the-Job Training (OJT), practicum, and internship management system built for the **Registered OJT Student** role.
+**InternLog** is a web and Android On-the-Job Training (OJT), practicum, and internship management system built for the **Registered OJT Student** role. It uses a React 18 frontend and a Spring Boot 3.5 REST API.
 
 It replaces unreliable paper logbooks and fragmented notes with one workspace that:
 
@@ -125,17 +125,21 @@ The system is intentionally scoped to a single role. Coordinator, supervisor, an
 - Retrofit/OkHttp networking, DataStore session, automatic 401 sign-out, and debug-only path/status logging.
 - Native Google Sign-In uses Credential Manager with the public **web** client as `serverClientId` and the Android client for package/SHA-1 authorization. Live-verified on a physical Galaxy S23 Ultra (Android 16, Play Services) with account reuse and password-login rejection.
 
-### 2.5 Hardening (completed)
+### 2.5 Project Hardening (completed)
 
-- **CORS allowlist:** `CORS_ORIGINS` controls browser origins; disallowed origins receive no CORS headers.
-- **`sql.js` transactions:** multi-write flows commit atomically and persist through an atomic temp-file rename.
+- **Spring Boot migration:** the Express/sql.js API was replaced with Spring Boot 3.5.16, Spring Security, Spring Data JPA, H2, Bean Validation, and a global exception handler.
+- **Consistent API envelope:** every endpoint returns `{success, message, data}`; validation and controlled failures use the same shape.
+- **Spring Security JWT:** a stateless filter validates the token, revoked-token blocklist, expiry, and `token_version`; `/api/**` is authenticated and role-checked.
+- **CORS allowlist:** `CORS_ORIGINS` controls browser origins; disallowed origins are rejected without an `Access-Control-Allow-Origin` header.
 - **Pagination:** `/logs`, `/journals`, and `/reports/weeks` accept `page`/`limit` and return pagination metadata; the web and Android lists load more on demand.
+- **Transactional writes:** auth changes/resets, profile upserts, log writes, journal writes, and weekly report saves are atomic.
 - **Token-version revocation:** password changes/resets bump `token_version`, invalidating every older session; expired revoked tokens are pruned on startup and every six hours.
-- **General rate limiting:** per-IP limits on `/api` and stricter limits on `/api/auth`, both env-configurable.
+- **Scheduler locking:** an atomic database lock prevents duplicate reminder batches; the scheduler remains disabled unless `ENABLE_REMINDERS=true`.
+- **Frontend resilience:** unknown routes render a 404 page; authenticated 401 responses clear the token and redirect to login.
 - **Android release hardening:** release builds can be signed from an ignored `android/keystore.properties`; the release manifest disables cleartext traffic and uses a system-only trust config.
-- **Scheduler locking:** an atomic filesystem lock prevents two API processes on the same host from running the same reminder batch.
+- **Automated tests:** 17 backend JUnit/MockMvc tests, 3 frontend tests, and 16 JVM + 16 instrumented Android tests.
 
-See [`docs/Hardening-Report.md`](docs/Hardening-Report.md) for implementation and verification evidence.
+See [`docs/Hardening-Report.md`](docs/Hardening-Report.md) and `docs/InternLog-Lariosa-Vinzent-G01-Hardening.pdf` for implementation and verification evidence.
 
 ---
 
@@ -144,14 +148,15 @@ See [`docs/Hardening-Report.md`](docs/Hardening-Report.md) for implementation an
 | Layer | Technology |
 | :--- | :--- |
 | Frontend | React 18, Vite, React Router v6, responsive CSS with Bento Grid layout |
-| Backend | Node.js, Express.js, RESTful API |
-| Database | SQLite via `sql.js`, persisted to `backend/data/internlog.db` |
-| Authentication | bcryptjs, JSON Web Tokens, revoked-token blocklist |
+| Backend | Spring Boot 3.5.16, Spring MVC, RESTful JSON API, Java 17 |
+| Persistence | Spring Data JPA, Hibernate, H2 file database (`backend/data/internlog.*`) |
+| Security | Spring Security, BCrypt, stateless JWT filter, revoked-token blocklist, `token_version` |
+| Validation | Jakarta Bean Validation plus service-level business rules |
 | AI | Google Gemini REST API (`gemini-3.5-flash-lite` by default) |
 | Email | Brevo transactional email API (backend only) |
-| PDF | PDFKit (server-side A4 rendering) |
+| PDF | Apache PDFBox A4 rendering |
 | Android | Kotlin 2.2.21, Jetpack Compose (BOM 2026.01.00), Retrofit, OkHttp, DataStore |
-| Testing | Node built-in test runner, Supertest, MockWebServer, Compose UI tests |
+| Testing | JUnit 5, Spring Boot Test, MockMvc, MockWebServer, Node test runner, Compose UI tests |
 
 ---
 
@@ -160,51 +165,21 @@ See [`docs/Hardening-Report.md`](docs/Hardening-Report.md) for implementation an
 ```text
 InternLog/
 ├── backend/
-│   ├── data/
-│   │   └── internlog.db                  # Runtime SQLite database (ignored by git)
-│   ├── src/
-│   │   ├── config/
-│   │   │   └── db.js                     # Schema, migrations, test DB path, demo seed
-│   │   ├── controllers/
-│   │   │   ├── authController.js         # Registration, login, logout, password flows
-│   │   │   ├── userController.js         # Student profile management
-│   │   │   ├── profileController.js      # OJT placement and metrics
-│   │   │   ├── logController.js          # Time logs, history, summary
-│   │   │   ├── journalController.js      # Journal CRUD, search, AI polish
-│   │   │   ├── reportController.js       # Weekly detail, AI summary, save, PDF
-│   │   │   └── reminderController.js     # Self-scoped manual reminder trigger
-│   │   ├── middleware/
-│   │   │   └── auth.js                   # JWT authentication and student RBAC
-│   │   ├── routes/
-│   │   │   ├── authRoutes.js
-│   │   │   ├── userRoutes.js
-│   │   │   ├── profileRoutes.js
-│   │   │   ├── logRoutes.js
-│   │   │   ├── journalRoutes.js
-│   │   │   ├── reportRoutes.js
-│   │   │   └── reminderRoutes.js
-│   │   ├── services/
-│   │   │   ├── metricsService.js         # Hours, percentages, forecast, profile cache
-│   │   │   ├── geminiService.js          # Gemini REST client, weekly summary prompt
-│   │   │   ├── reportService.js          # Week rules, aggregation, upsert
-│   │   │   ├── pdfService.js             # A4 weekly report PDF
-│   │   │   ├── emailService.js           # Brevo transactional email client
-│   │   │   ├── reminderService.js        # Reminder checks, logs, scheduler
-│   │   │   └── googleAuthService.js      # OAuth URL, code exchange, ID token verify
-│   │   ├── utils/
-│   │   │   ├── dateTime.js               # Asia/Manila date and time helpers
-│   │   │   └── validation.js             # Shared validation helpers
-│   │   └── server.js                     # Express app, routes, error handling
-│   ├── tests/
-│   │   ├── dateTime.test.js
-│   │   ├── increment3.test.js
-│   │   ├── regression.test.js
-│   │   ├── seed.test.js
-│   │   ├── reports.test.js
-│   │   ├── reminders.test.js
-│   │   └── googleAuth.test.js
+│   ├── src/main/java/com/internlog/
+│   │   ├── common/                     # ApiResponse, exceptions, date/page/text helpers
+│   │   ├── config/                     # AppProperties, JWT filter/service, CORS, rate limits
+│   │   ├── controller/                 # Auth, user, profile, logs, journals, reports, reminders
+│   │   ├── domain/                     # JPA entities and constraints
+│   │   ├── dto/Dtos.java               # Request/response records
+│   │   ├── repo/                       # Spring Data repositories
+│   │   └── service/                    # Auth, metrics, logs, journals, reports, PDF, Gemini, Brevo, Google
+│   ├── src/main/resources/application.yml
+│   ├── src/test/java/com/internlog/    # 17 JUnit/MockMvc tests
+│   ├── src/test/resources/application-test.yml
+│   ├── data/                           # Runtime H2 files (ignored by git)
 │   ├── .env.example
-│   └── package.json
+│   ├── pom.xml
+│   └── mvnw, mvnw.cmd                  # Maven wrapper
 ├── docs/
 │   ├── Increment-2-Completion-Report.pdf
 │   ├── Increment-3-Completion-Report.pdf
@@ -233,6 +208,7 @@ InternLog/
 │   │   │   ├── Journals.jsx
 │   │   │   ├── Reports.jsx
 │   │   │   ├── GoogleCallback.jsx
+│   │   │   ├── NotFound.jsx               # 404 page for unknown routes
 │   │   │   └── UserProfile.jsx
 │   │   ├── api.js
 │   │   ├── time.js
@@ -266,14 +242,14 @@ For the short runbook, see [`docs/RUNNING.md`](docs/RUNNING.md). On Windows you 
 
 ### Prerequisites
 
-- Node.js 18 or newer
-- npm 9 or newer
+- Java 17 (JDK) for the Spring Boot backend; the Maven wrapper is included.
+- Node.js 18 or newer and npm 9 or newer for the React frontend.
+- Android Studio with SDK 36 only if you are building the Android client.
 
 ### 5.1 Backend
 
 ```bash
 cd backend
-npm install
 ```
 
 Create `backend/.env` from `backend/.env.example` and set a local JWT secret:
@@ -281,11 +257,17 @@ Create `backend/.env` from `backend/.env.example` and set a local JWT secret:
 ```env
 PORT=5000
 JWT_SECRET=replace-with-a-local-secret
-JWT_EXPIRES_IN=24h
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-3.5-flash-lite
+JWT_EXPIRES_HOURS=24
 APP_TIMEZONE=Asia/Manila
 SEED_DEMO=true
+
+DB_URL=jdbc:h2:file:./data/internlog;AUTO_SERVER=TRUE
+DB_USERNAME=sa
+DB_PASSWORD=
+JPA_DDL_AUTO=update
+
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
 
 BREVO_API_KEY=
 BREVO_SENDER_EMAIL=
@@ -304,8 +286,6 @@ GOOGLE_ANDROID_CLIENT_ID=
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 GLOBAL_RATE_LIMIT_MAX=1200
 AUTH_RATE_LIMIT_MAX=100
-TRUST_PROXY=false
-SCHEDULER_LOCK_TTL_MINUTES=120
 ```
 
 `backend/.env.example` contains placeholders only. `backend/.env`, `frontend/.env.local`, and `android/local.properties` are ignored local files and must never be committed.
@@ -313,10 +293,14 @@ SCHEDULER_LOCK_TTL_MINUTES=120
 Start the API:
 
 ```bash
-npm start
+# Windows
+.\mvnw.cmd spring-boot:run
+
+# macOS / Linux
+./mvnw spring-boot:run
 ```
 
-The API runs at `http://localhost:5000`.
+The API runs at `http://localhost:5000`. The H2 database is created under `backend/data/`; `JPA_DDL_AUTO=update` keeps the local schema current. The demo seed runs only when `SEED_DEMO` is not `false`.
 
 ### 5.2 Gemini API Key
 
@@ -346,10 +330,13 @@ The frontend runs at `http://localhost:5173`.
 
 ```bash
 cd backend
-npm test
+# Windows
+.\mvnw.cmd test
+# macOS / Linux
+./mvnw test
 ```
 
-Current backend suite: **80 tests passing** (date/time, Increment 3, regression, seed, weekly reports, reminders, Google auth, hardening).
+Current backend suite: **17 tests passing** (JUnit 5 + Spring Boot Test + MockMvc + MockWebServer): auth and security, CORS allowlist, logs, journals, weekly reports/PDF, reminder failure handling, Google success/failure, and Gemini failure. Tests use an in-memory H2 database and mocked external HTTP; no live API key is required.
 
 ```bash
 cd frontend
@@ -473,19 +460,19 @@ All protected routes require `Authorization: Bearer <JWT>` and the `student` rol
 
 ## 8. Security
 
-- bcrypt password hashing (10 rounds).
-- JWT authentication with logout revocation and a `token_version` claim that invalidates every older session after a password change or reset.
+- Spring Security with a stateless JWT filter; BCrypt password hashing.
+- JWT logout revocation and a `token_version` claim that invalidates every older session after a password change or reset.
 - Revoked-token rows carry their JWT expiry and are pruned periodically.
 - CORS restricted to configured browser origins; per-IP rate limits on the API and auth routes.
 - `student` role enforcement on every protected route.
 - Row-level ownership checks on profiles, logs, and journals.
-- Parameterized SQLite queries.
+- Spring Data JPA parameter binding for all queries; Bean Validation on request DTOs.
 - Backend-only Gemini key; no frontend secret exposure.
 - Input validation on dates, times, breaks, text lengths, and auth fields.
 - Secret scan performed before commits.
-- `backend/.env` and runtime databases are ignored by git.
+- `backend/.env`, runtime H2 files, and Android signing material are ignored by git.
 
-Residual risk: `sql.js` keeps a per-process in-memory copy of the database, so this deployment must remain single-writer. The scheduler file lock prevents duplicate reminder runs across processes on one host, but multiple API instances sharing the same database file are not a supported topology.
+Residual risk: the H2 file database and the in-process rate-limit store make this a single-API-instance deployment. The database scheduler lock prevents duplicate reminder batches, but a multi-instance production deployment should move to a shared database and distributed rate limiting.
 
 ---
 
@@ -523,14 +510,30 @@ The seed also creates 15 completed demo time logs totaling 120 hours and three d
 | 4 | Android student-workflow client | Complete (email/password) |
 | 4 | Android Google Sign-In | Complete; live-verified on a physical device |
 | 4 | Increment 4 status report | `docs/Remaining-Features-Report.md` |
-| Hardening | CORS, rate limits, transactions, token versions, pagination, scheduler lock, Android release | Complete |
-| Hardening | Hardening report | `docs/Hardening-Report.md` |
+| Hardening | Spring Boot 3.5 migration with Spring Security, JPA/H2, and Bean Validation | Complete |
+| Hardening | 17 backend tests, CORS allowlist, transactions, pagination, token versions, scheduler lock | Complete |
+| Hardening | Frontend Not Found route and expired-session redirect | Complete |
+| Hardening | Android release hardening and API compatibility | Complete |
+| Hardening | Hardening report | `docs/Hardening-Report.md` and `docs/InternLog-Lariosa-Vinzent-G01-Hardening.pdf` |
 
 ---
 
-## 11. Increment 4 Branches and Pull Requests
+## 11. Branch and Pull Request History
 
-`gh` is not installed and the browser's GitHub session was not signed in, so no pull requests were created. Each branch was pushed, then merged locally into `develop` with `--no-ff` and re-verified before `develop` was pushed.
+### 11.1 Project Hardening (Increment 5)
+
+| Branch | Purpose | PR |
+| :--- | :--- | :--- |
+| `hardening/spring-boot-foundation` | Spring Boot migration, Spring Security, JPA/H2, validation, 16 backend tests | [#7](https://github.com/Pochyy/InternLog/pull/7) |
+| `hardening/frontend-resilience` | 404 route and 401 expired-session redirect | [#8](https://github.com/Pochyy/InternLog/pull/8) |
+| `test/core-feature-tests` | Google success-path integration test and hardening documentation | [#9](https://github.com/Pochyy/InternLog/pull/9) |
+| `release/increment-5` | `develop` → `main` release | Created after hardening PRs merge |
+
+The hardening branches target `develop`; the release PR promotes the verified `develop` history into `main`.
+
+### 11.2 Increment 4 (historical)
+
+`gh` was not installed during Increment 4 and the browser's GitHub session was not signed in, so those branches were merged locally into `develop` with `--no-ff` and re-verified before `develop` was pushed.
 
 | Branch | Purpose | Compare URL |
 | :--- | :--- | :--- |

@@ -3,14 +3,14 @@
 **Repository:** `https://github.com/Pochyy/InternLog.git`  
 **Course:** IT342 — Systems Integration and Architecture 1  
 **Project Name:** InternLog: A Smart OJT Journal and Hours Tracking System  
-**Current Milestone:** Increment 4 + Hardening — Weekly Reports, Reminders, Google Sign-In, Android Client, and Submission Hardening  
-**Last Updated:** December 6, 2026
+**Current Milestone:** Project Hardening — Spring Boot 3.5 migration, resilience, and release hardening (Increment 4 features retained)  
+**Last Updated:** December 9, 2026
 
 ---
 
 ## 1. Executive Summary
 
-**InternLog** is a web-based On-the-Job Training (OJT), practicum, and internship management platform for the **Registered OJT Student** role.
+**InternLog** is a web and Android On-the-Job Training (OJT), practicum, and internship management platform for the **Registered OJT Student** role. The frontend is a React 18 SPA; the API is Spring Boot 3.5.
 
 The system replaces paper logbooks and fragmented notes with:
 
@@ -24,7 +24,7 @@ The system replaces paper logbooks and fragmented notes with:
 - Google sign-in on web and Android,
 - and a native Android client with the full student workflow.
 
-Increment 4 extends the completed Increment 1–3 foundation without changing the single-role scope defined by the approved SRS.
+The hardening milestone keeps the completed Increment 1–4 feature set and replaces the original Express/sql.js backend with a Spring Boot API, adding Spring Security, JPA/H2, Bean Validation, transactional writes, pagination, and a 17-test JUnit/MockMvc suite.
 
 ---
 
@@ -35,10 +35,10 @@ Increment 4 extends the completed Increment 1–3 foundation without changing th
 Decoupled client-server REST architecture:
 
 - **Frontend:** React 18 single-page application built with Vite.
-- **Backend:** Node.js and Express REST API.
-- **Database:** Relational SQLite via `sql.js`, persisted to `backend/data/internlog.db`.
+- **Backend:** Spring Boot 3.5.16 REST API (Java 17, Spring MVC, Spring Security).
+- **Database:** Spring Data JPA with H2 file persistence under `backend/data/`.
 - **AI:** Google Gemini REST API, backend-only.
-- **Testing:** Node built-in test runner and Supertest.
+- **Testing:** JUnit 5, Spring Boot Test, MockMvc, MockWebServer; Node test runner for frontend timezone utilities.
 
 ```text
 React 18 SPA (Vite)                    Android (Kotlin + Compose)
@@ -51,17 +51,17 @@ React 18 SPA (Vite)                    Android (Kotlin + Compose)
 HTTP / REST API (JSON)
 Authorization: Bearer <JWT>
 
-Express.js API
-  ├── authenticateToken + requireRole('student')
-  ├── authController (+ Google OAuth) / userController / profileController
-  ├── logController / journalController
-  ├── reportController / reminderController
-  ├── metricsService / geminiService
-  ├── reportService / pdfService
-  ├── emailService / reminderService
-  └── googleAuthService
+Spring Boot API (Spring Security filter chain)
+  ├── JwtAuthFilter + student role
+  ├── AuthController (+ Google OAuth) / UserController / ProfileController
+  ├── LogController / JournalController
+  ├── ReportController / ReminderController
+  ├── MetricsService / GeminiService
+  ├── ReportService / PdfService
+  ├── EmailService / ReminderService
+  └── GoogleAuthService
 
-SQLite via sql.js
+H2 via Spring Data JPA
   ├── users (google_id unique)
   ├── ojt_profiles
   ├── revoked_tokens
@@ -80,20 +80,23 @@ SQLite via sql.js
 | Build tool | Vite `^5.4.2` | Development server and production build |
 | Routing | React Router DOM `^6.26.2` | Protected SPA routes |
 | Styling | Vanilla CSS | Bento Grid, teal/amber design system |
-| Backend | Node.js `>=18` | Server runtime |
-| API | Express `^4.19.2` | REST API |
-| Database | `sql.js` `^1.10.3` | SQLite with file persistence |
-| Passwords | `bcryptjs` `^2.4.3` | 10-round salted hashing |
-| Sessions | `jsonwebtoken` `^9.0.2` | JWT issuance and verification |
+| Backend | Spring Boot `3.5.16`, Java 17 | REST API runtime |
+| API | Spring MVC | JSON REST API |
+| Database | Spring Data JPA + H2 | File persistence with transactional writes |
+| Passwords | Spring Security `BCryptPasswordEncoder` | Salted password hashing |
+| Sessions | Spring Security JWT filter | Stateless JWT issuance, revocation, `token_version` |
+| Validation | Jakarta Bean Validation | DTO and service-level rules |
 | AI | Google Gemini REST API | Journal polishing and weekly summaries (`gemini-3.5-flash-lite`) |
 | Email | Brevo transactional API | Unlogged-day and pending-report reminders |
-| PDF | PDFKit `^0.17.2` | A4 weekly report export |
+| PDF | Apache PDFBox | A4 weekly report export |
 | Android | Kotlin 2.2.21, Compose BOM 2026.01.00, Retrofit 2.11, OkHttp 4.12, DataStore 1.1.7 | Native student client |
-| Backend tests | Node test runner + Supertest `^7` | Integration and regression tests |
+| Backend tests | JUnit 5, Spring Boot Test, MockMvc, MockWebServer | 17 integration/security tests |
 
 ---
 
 ## 3. Database Schema
+
+The logical schema below is implemented as JPA entities and generated by Hibernate against H2 (`JPA_DDL_AUTO=update` locally). The SQL is illustrative, not a migration script.
 
 ### 3.1 `users`
 
@@ -497,23 +500,21 @@ The profile cache is recalculated after every time-log create, update, or delete
 
 ## 7. Security
 
-- bcrypt password hashing with 10 salt rounds.
-- JWT authentication and logout revocation.
+- Spring Security BCrypt password hashing.
+- Stateless JWT authentication, logout revocation, and a `token_version` claim that invalidates every older session after a password change or reset.
 - `student` RBAC on all protected routes.
 - Row-level ownership checks on profile, log, and journal records.
-- Parameterized SQL queries and atomic temp-file persistence.
-- `token_version` invalidates all sessions after password change/reset; revoked tokens are pruned after expiry.
+- Spring Data JPA parameter binding and transactional writes.
+- Revoked tokens are pruned after expiry.
 - CORS allowlist and per-IP rate limits on `/api` and `/api/auth`.
 - Server-side computed rendered minutes; clients cannot submit hours.
-- Date, time, break, text-length, and future-date validation.
+- Bean Validation plus service rules for dates, times, breaks, text lengths, and future dates.
 - Backend-only Gemini and Brevo keys; Google client secret never leaves the backend.
 - Google OAuth state is a signed 10-minute JWT; ID tokens are audience-checked and verified against Google tokeninfo.
-- Weekly reports and reminders are scoped by `req.user.user_id`; cross-user report access returns `404`.
-- PDF text is sanitized to printable ASCII before PDFKit rendering, avoiding font failures and accidental glyph leakage.
-- Rate limiting on AI requests.
-- Runtime database, `backend/.env`, `frontend/.env.local`, and `android/local.properties` are ignored by git.
-
-Known limitation: password reset/change revokes the current token but not every other active session. A future `token_version` claim is recommended.
+- Weekly reports and reminders are scoped by the authenticated user; cross-user report access returns `404`.
+- PDF text is sanitized to printable ASCII before PDFBox rendering, avoiding font failures and accidental glyph leakage.
+- Per-user AI rate limit.
+- Runtime H2 files, `backend/.env`, `frontend/.env.local`, and `android/local.properties` are ignored by git.
 
 ---
 
@@ -521,15 +522,14 @@ Known limitation: password reset/change revokes the current token but not every 
 
 ### Automated
 
-- `backend/tests/dateTime.test.js` — Asia/Manila date and time utilities.
-- `backend/tests/increment3.test.js` — time logs, metrics, journals, AI endpoint, authorization.
-- `backend/tests/regression.test.js` — Increments 1 and 2 regression coverage.
-- `backend/tests/reports.test.js` — week aggregation, validation, scoping, AI draft, save/update, PDF bytes.
-- `backend/tests/reminders.test.js` — Brevo mock sends, duplicates, failures, disabled mode, weekly reminders.
-- `backend/tests/googleAuth.test.js` — OAuth URL, code exchange, audiences, linking, config gaps.
-- `backend/tests/hardening.test.js` — CORS, rate limits, token versions, cleanup, transactions, scheduler lock, pagination.
+- `backend/src/test/java/com/internlog/AuthSecurityTest.java` — registration, validation, login, unauthenticated access, CORS.
+- `backend/src/test/java/com/internlog/LogJournalTest.java` — logs, summary, journals, AI mock, ownership isolation.
+- `backend/src/test/java/com/internlog/ReportPdfTest.java` — week aggregation, validation, scoping, AI draft, save/update, PDF bytes.
+- `backend/src/test/java/com/internlog/ReminderFailureTest.java` — Brevo failure is controlled.
+- `backend/src/test/java/com/internlog/ExternalFailureTest.java` — Gemini and Google upstream failures are controlled.
+- `backend/src/test/java/com/internlog/GoogleAuthTest.java` — Google tokeninfo success creates a session and `/auth/me` works.
 
-Current suites: **80 backend tests**, **3 frontend tests**, **16 Android JVM tests**, and **16 Android instrumented Compose tests** all passing.
+Current suites: **17 backend tests**, **3 frontend tests**, **16 Android JVM tests**, and **16 Android instrumented Compose tests** all passing.
 
 ### Browser Verification
 
@@ -577,15 +577,27 @@ Current suites: **80 backend tests**, **3 frontend tests**, **16 Android JVM tes
 | 4 | Android client (student workflow) | Complete |
 | 4 | Android Google Sign-In | Complete; live-verified on a physical device |
 | 4 | Increment 4 status report | `docs/Remaining-Features-Report.md` |
-| Hardening | CORS, rate limits, transactions, token versions, pagination, scheduler lock, Android release | Complete |
-| Hardening | Hardening report | `docs/Hardening-Report.md` |
-| Next | Hardening increment | Deferred; see README §2.5 |
+| Hardening | Spring Boot 3.5 migration, Spring Security, JPA/H2, Bean Validation | Complete |
+| Hardening | 17 backend tests, CORS, transactions, pagination, token versions, scheduler lock | Complete |
+| Hardening | Frontend Not Found route and 401 redirect | Complete |
+| Hardening | Android release hardening and API compatibility | Complete |
+| Hardening | Hardening report | `docs/Hardening-Report.md` and `docs/InternLog-Lariosa-Vinzent-G01-Hardening.pdf` |
+| Next | Production shared database and distributed rate limiting | Out of scope |
 
 ---
 
-## 10. Increment 4 Branches and Pull Requests
+## 10. Project Hardening Branches and Pull Requests
 
-No pull requests were created: `gh` is unavailable and the browser's GitHub session was not signed in. Branches were pushed and merged locally into `develop` with `--no-ff`, then re-verified before pushing `develop`.
+| Branch | Purpose | PR |
+| :--- | :--- | :--- |
+| `hardening/spring-boot-foundation` | Spring Boot migration, Spring Security, JPA/H2, validation, 16 backend tests | [#7](https://github.com/Pochyy/InternLog/pull/7) |
+| `hardening/frontend-resilience` | 404 route and 401 expired-session redirect | [#8](https://github.com/Pochyy/InternLog/pull/8) |
+| `test/core-feature-tests` | Google success-path integration test and hardening documentation | [#9](https://github.com/Pochyy/InternLog/pull/9) |
+| `release/increment-5` | `develop` → `main` release | Created after hardening PRs merge |
+
+### 10.1 Increment 4 (historical)
+
+No pull requests were created during Increment 4: `gh` was unavailable and the browser's GitHub session was not signed in. Branches were pushed and merged locally into `develop` with `--no-ff`, then re-verified before pushing `develop`.
 
 | Branch | Purpose |
 | :--- | :--- |

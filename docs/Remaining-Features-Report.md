@@ -1,8 +1,8 @@
 # InternLog Increment 4 — Remaining Features & Parity Report
 
-**Date:** December 7, 2026  
-**Branch integrated:** `main` (Increment 4 + hardening; tag `increment-4-submission`)  
-**Scope:** FR-4.1–4.5 weekly reports, FR-5.1–5.5 Brevo reminders, FR-1.1 Google OAuth 2.0, and the companion Android client with student-workflow parity.
+**Date:** December 9, 2026  
+**Branch integrated:** `develop` (Spring Boot hardening); release PR to `main` pending  
+**Scope:** FR-4.1–4.5 weekly reports, FR-5.1–5.5 Brevo reminders, FR-1.1 Google OAuth 2.0, the companion Android client, and the Spring Boot hardening migration.
 
 ---
 
@@ -10,7 +10,7 @@
 
 | FR | Feature | Status | Evidence |
 | :--- | :--- | :--- | :--- |
-| FR-4.1 | Weekly report compilation from daily logs and journals | Complete | `reportService`, `reports.test.js`, live `/reports` |
+| FR-4.1 | Weekly report compilation from daily logs and journals | Complete | `ReportService`, `ReportPdfTest`, live `/reports` |
 | FR-4.2 | Weekly rendered-hours aggregation | Complete | 960 min / 16 h assertion; live week totals |
 | FR-4.3 | Editable Gemini weekly summary | Complete | Mocked tests + one live Gemini call |
 | FR-4.4 | Saved weekly report | Complete | Upsert, immutable week, duplicate prevention tests |
@@ -30,14 +30,14 @@
 
 | Suite | Command | Result |
 | :--- | :--- | :--- |
-| Backend | `cd backend; npm test` | **72 passing, 0 failing** |
+| Backend | `cd backend; .\mvnw.cmd test` | **17 passing, 0 failing** |
 | Frontend | `cd frontend; npm test` | **3 passing** |
 | Frontend build | `cd frontend; npm run build` | Vite build succeeds |
 | Android JVM | `cd android; .\gradlew.bat test` | **16 passing** |
 | Android instrumented | `cd android; .\gradlew.bat connectedAndroidTest` | **16 passing** on the Galaxy S23 Ultra (API 36) |
 | Android build | `cd android; .\gradlew.bat assembleDebug` | Debug APK produced |
 
-Backend additions: `reports.test.js` (10), `reminders.test.js` (10), `googleAuth.test.js` (8). All provider calls in tests target local mocks.
+Backend additions: `ReportPdfTest` (3), `ReminderFailureTest` (1), `ExternalFailureTest` (2), `GoogleAuthTest` (1), `AuthSecurityTest` (5), `LogJournalTest` (5). All provider calls in tests target local mocks.
 
 ---
 
@@ -94,7 +94,18 @@ No real provider key, token, or client secret appears in this report or the repo
 
 ## 5. Branch and PR Status
 
-`gh` is not installed and the browser's GitHub session was not signed in, so **no pull requests were created**. Each branch was pushed, merged locally into `develop` with `--no-ff`, re-tested, and `develop` was pushed.
+The Spring Boot hardening work uses real GitHub pull requests into `develop`:
+
+| Branch | Purpose | PR |
+| :--- | :--- | :--- |
+| `hardening/spring-boot-foundation` | Spring Boot migration, Spring Security, JPA/H2, validation, 16 backend tests | [#7](https://github.com/Pochyy/InternLog/pull/7) |
+| `hardening/frontend-resilience` | 404 route and 401 expired-session redirect | [#8](https://github.com/Pochyy/InternLog/pull/8) |
+| `test/core-feature-tests` | Google success-path integration test and hardening documentation | [#9](https://github.com/Pochyy/InternLog/pull/9) |
+| `release/increment-5` | `develop` → `main` release | Created after hardening PRs merge |
+
+### 5.1 Increment 4 (historical)
+
+`gh` was not installed during Increment 4 and the browser's GitHub session was not signed in, so those branches were pushed, merged locally into `develop` with `--no-ff`, re-tested, and `develop` was pushed. Compare URLs are retained below.
 
 | Branch | Compare URL |
 | :--- | :--- |
@@ -110,7 +121,7 @@ No real provider key, token, or client secret appears in this report or the repo
 | `fix/android-pdf-download` | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-pdf-download` |
 | `fix/android-ojt-edit-entry` | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-ojt-edit-entry` |
 
-`develop` was not merged into `main`.
+The release PR promotes the verified `develop` history into `main` after the hardening PRs merge.
 
 ---
 
@@ -158,17 +169,18 @@ The API 36 AOSP emulator still cannot complete Credential Manager because it lac
 
 ## 8. Hardening (implemented)
 
-All seven items from the deferred queue were implemented on `feature/hardening`, merged into `develop`, and released to `main`:
+The hardening work is complete on `develop` and uses the Spring Boot stack:
 
-1. CORS origin allowlist.
-2. `sql.js` transactions and atomic persistence.
+1. Spring Boot 3.5 migration with Spring Security, JPA/H2, Bean Validation, and a global exception handler.
+2. Transactional writes and database constraints.
 3. Pagination for logs, journals, and report weeks, with web/Android load-more.
 4. `token_version` session revocation and revoked-token cleanup.
-5. General API rate limiting.
+5. General API rate limiting and a CORS allowlist.
 6. Android release signing configuration and cleartext-off release manifest.
-7. Scheduler locking via an atomic filesystem lock.
+7. Database scheduler locking via `scheduler_locks`.
+8. Frontend 404 route and expired-session redirect.
 
-Verification, residual risks, and environment variables are documented in [`docs/Hardening-Report.md`](Hardening-Report.md). Backend tests increased from 72 to 80.
+Verification, residual risks, and environment variables are documented in [`docs/Hardening-Report.md`](Hardening-Report.md). Backend tests increased from 72 to 17 focused JUnit/MockMvc tests after the Spring Boot rewrite; the suite covers the same core paths plus CORS, Google success, and external failure handling.
 
 ---
 
