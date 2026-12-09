@@ -1,0 +1,66 @@
+server:
+  port: ${PORT:5000}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  config:
+    import: optional:file:./.env[.properties]
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  application:
+    name: internlog-backend
+  datasource:
+    url: ${DB_URL:jdbc:h2:file:./data/internlog;AUTO_SERVER=TRUE}
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  h2:
+    console:
+      enabled: false
+  jackson:
+    default-property-inclusion: non_null
+    property-naming-strategy: SNAKE_CASE
+
+app:
+  timezone: ${APP_TIMEZONE:Asia/Manila}
+  seed-demo: ${SEED_DEMO:true}
+  jwt:
+    secret: ${JWT_SECRET:internlog_super_secret_jwt_key_2026_it342_sia}
+    expires-hours: ${JWT_EXPIRES_HOURS:24}
+  cors:
+    origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  rate-limit:
+    global-max: ${GLOBAL_RATE_LIMIT_MAX:1200}
+    auth-max: ${AUTH_RATE_LIMIT_MAX:100}
+    window-seconds: 900
+    disabled: ${RATE_LIMIT_DISABLED:false}
+  reminders:
+    enabled: ${ENABLE_REMINDERS:false}
+    hour: ${REMINDER_HOUR:18}
+    weekly-day: ${REMINDER_WEEKLY_DAY:Friday}
+    app-base-url: ${APP_BASE_URL:http://localhost:5173}
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    base-url: ${GEMINI_API_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+  brevo:
+    api-key: ${BREVO_API_KEY:}
+    sender-email: ${BREVO_SENDER_EMAIL:}
+    sender-name: ${BREVO_SENDER_NAME:InternLog}
+    base-url: ${BREVO_API_BASE_URL:https://api.brevo.com/v3}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:5173/auth/google/callback}
+    android-client-id: ${GOOGLE_ANDROID_CLIENT_ID:}
+    token-url: ${GOOGLE_OAUTH_TOKEN_URL:https://oauth2.googleapis.com/token}
+    tokeninfo-url: ${GOOGLE_OAUTH_TOKENINFO_URL:https://oauth2.googleapis.com/tokeninfo}
