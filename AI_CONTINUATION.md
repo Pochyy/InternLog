@@ -179,8 +179,8 @@
 * **Branches and PRs:**
   * `hardening/spring-boot-foundation` → PR [#7](https://github.com/Pochyy/InternLog/pull/7), merged into `develop`.
   * `hardening/frontend-resilience` → PR [#8](https://github.com/Pochyy/InternLog/pull/8), merged into `develop`.
-  * `test/core-feature-tests` → PR [#9](https://github.com/Pochyy/InternLog/pull/9), open for the Google success test and this documentation update.
-  * `release/increment-5` will promote `develop` to `main` after PR #9.
+  * `test/core-feature-tests` → PR [#9](https://github.com/Pochyy/InternLog/pull/9), merged into `develop` with the Google success test and documentation.
+  * `release/increment-5` → PR [#10](https://github.com/Pochyy/InternLog/pull/10), merged into `main`; the verified `develop` history is now on `main`.
 * **Backend migration:** Express/sql.js replaced with Spring Boot 3.5.16 (Java 17), Spring Security JWT, Spring Data JPA/H2, Bean Validation, a global exception handler, and PDFBox.
   * Packages: `common`, `config`, `controller`, `domain`, `dto`, `repo`, `service`; entry point `InternLogApplication`.
   * `ApiResponse` keeps the `{success, message, data}` envelope; `GlobalExceptionHandler` maps validation, auth, not-found, and controlled failures.
@@ -284,7 +284,7 @@ The `scheduler_locks` table stores a lock name and expiry; it replaces the old s
 
 ## 5. Next Steps & Roadmap
 
-Increment 4 and the Spring Boot hardening increment are implemented, tested, and released through `develop`; the final release PR promotes the verified history to `main`.
+Increment 4 and the Spring Boot hardening increment are implemented, tested, and released through `develop` into `main` via PR #10; the hardened release is on `main`.
 
 ### 5.1 Completed in Increment 4
 * Weekly report compilation with editable Gemini summaries and saved reports.

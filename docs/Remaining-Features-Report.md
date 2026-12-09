@@ -1,7 +1,7 @@
 # InternLog Increment 4 — Remaining Features & Parity Report
 
 **Date:** December 9, 2026  
-**Branch integrated:** `develop` (Spring Boot hardening); release PR to `main` pending  
+**Branch integrated:** `main` (hardening PRs #7–#10; release PR #10)  
 **Scope:** FR-4.1–4.5 weekly reports, FR-5.1–5.5 Brevo reminders, FR-1.1 Google OAuth 2.0, the companion Android client, and the Spring Boot hardening migration.
 
 ---
@@ -101,7 +101,7 @@ The Spring Boot hardening work uses real GitHub pull requests into `develop`:
 | `hardening/spring-boot-foundation` | Spring Boot migration, Spring Security, JPA/H2, validation, 16 backend tests | [#7](https://github.com/Pochyy/InternLog/pull/7) |
 | `hardening/frontend-resilience` | 404 route and 401 expired-session redirect | [#8](https://github.com/Pochyy/InternLog/pull/8) |
 | `test/core-feature-tests` | Google success-path integration test and hardening documentation | [#9](https://github.com/Pochyy/InternLog/pull/9) |
-| `release/increment-5` | `develop` → `main` release | Created after hardening PRs merge |
+| `release/increment-5` | `develop` → `main` release | [#10](https://github.com/Pochyy/InternLog/pull/10) |
 
 ### 5.1 Increment 4 (historical)
 
@@ -121,7 +121,7 @@ The Spring Boot hardening work uses real GitHub pull requests into `develop`:
 | `fix/android-pdf-download` | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-pdf-download` |
 | `fix/android-ojt-edit-entry` | `https://github.com/Pochyy/InternLog/compare/develop...fix/android-ojt-edit-entry` |
 
-The release PR promotes the verified `develop` history into `main` after the hardening PRs merge.
+Release PR #10 promoted the verified `develop` history into `main`.
 
 ---
 
