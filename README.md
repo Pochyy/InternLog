@@ -527,9 +527,9 @@ The seed also creates 15 completed demo time logs totaling 120 hours and three d
 | `hardening/spring-boot-foundation` | Spring Boot migration, Spring Security, JPA/H2, validation, 16 backend tests | [#7](https://github.com/Pochyy/InternLog/pull/7) |
 | `hardening/frontend-resilience` | 404 route and 401 expired-session redirect | [#8](https://github.com/Pochyy/InternLog/pull/8) |
 | `test/core-feature-tests` | Google success-path integration test and hardening documentation | [#9](https://github.com/Pochyy/InternLog/pull/9) |
-| `release/increment-5` | `develop` → `main` release | Created after hardening PRs merge |
+| `release/increment-5` | `develop` → `main` release | [#10](https://github.com/Pochyy/InternLog/pull/10) |
 
-The hardening branches target `develop`; the release PR promotes the verified `develop` history into `main`.
+The hardening branches targeted `develop`; release PR #10 promoted the verified history into `main`.
 
 ### 11.2 Increment 4 (historical)
 
