@@ -1,7 +1,7 @@
 # InternLog Hardening Report
 
 **Date:** December 9, 2026  
-**Branches:** `hardening/spring-boot-foundation` (PR #7), `hardening/frontend-resilience` (PR #8), `test/core-feature-tests` (PR #9) → `develop` → release PR to `main`  
+**Branches:** `hardening/spring-boot-foundation` (PR #7), `hardening/frontend-resilience` (PR #8), `test/core-feature-tests` (PR #9) → `develop` → release PR #10 to `main`  
 **Scope:** the Spring Boot migration plus the resilience, validation, transaction, pagination, and release-hardening work requested for this submission.
 
 ---

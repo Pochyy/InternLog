@@ -593,7 +593,7 @@ Current suites: **17 backend tests**, **3 frontend tests**, **16 Android JVM tes
 | `hardening/spring-boot-foundation` | Spring Boot migration, Spring Security, JPA/H2, validation, 16 backend tests | [#7](https://github.com/Pochyy/InternLog/pull/7) |
 | `hardening/frontend-resilience` | 404 route and 401 expired-session redirect | [#8](https://github.com/Pochyy/InternLog/pull/8) |
 | `test/core-feature-tests` | Google success-path integration test and hardening documentation | [#9](https://github.com/Pochyy/InternLog/pull/9) |
-| `release/increment-5` | `develop` → `main` release | Created after hardening PRs merge |
+| `release/increment-5` | `develop` → `main` release | [#10](https://github.com/Pochyy/InternLog/pull/10) |
 
 ### 10.1 Increment 4 (historical)
 
