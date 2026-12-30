@@ -8,6 +8,8 @@ spring:
       ddl-auto: create-drop
 app:
   seed-demo: false
+  reminders:
+    enabled: false
   jwt:
     secret: test-secret-test-secret-test-secret-123456
   gemini:

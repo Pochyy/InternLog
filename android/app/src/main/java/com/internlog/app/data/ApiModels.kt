@@ -104,11 +104,12 @@ data class SummarizeRequest(
 @Serializable
 data class SaveWeeklyReportRequest(
     @SerialName("week_start") val weekStart: String,
-    val summary: String
+    val summary: String,
+    @SerialName("source_revision") val sourceRevision: String = ""
 )
 
 @Serializable
-data class UpdateWeeklyReportRequest(val summary: String)
+data class UpdateWeeklyReportRequest(val summary: String, @SerialName("source_revision") val sourceRevision: String = "")
 
 @Serializable
 data class UserDto(
@@ -122,7 +123,10 @@ data class UserDto(
     @SerialName("academic_program") val academicProgram: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
-    @SerialName("last_login_at") val lastLoginAt: String? = null
+    @SerialName("last_login_at") val lastLoginAt: String? = null,
+    @SerialName("email_verified") val emailVerified: Boolean = false,
+    @SerialName("password_state") val passwordState: String = "UNKNOWN",
+    @SerialName("google_linked") val googleLinked: Boolean = false
 )
 
 @Serializable
@@ -155,19 +159,13 @@ data class MeData(
 )
 
 @Serializable
-data class DevResetDto(
-    @SerialName("reset_token") val resetToken: String = "",
-    @SerialName("reset_path") val resetPath: String = "",
-    @SerialName("expires_in_minutes") val expiresInMinutes: Int? = null,
-    @SerialName("expires_at") val expiresAt: String? = null
-)
-
+data class ForgotPasswordData(val message: String = "If eligible, check your email for a recovery code.")
 @Serializable
-data class ForgotPasswordData(
-    val email: String? = null,
-    @SerialName("dev_reset") val devReset: DevResetDto? = null
-)
-
+data class VerifyEmailRequest(val code: String)
+@Serializable
+data class EmailChangeRequest(val email: String)
+@Serializable
+data class EnablePasswordRequest(val password: String)
 @Serializable
 data class ResetTokenData(
     val email: String? = null,
@@ -363,7 +361,9 @@ data class WeeklyDetailDto(
     @SerialName("journal_excerpts") val journalExcerpts: List<JournalExcerptDto> = emptyList(),
     @SerialName("saved_report") val savedReport: SavedReportDto? = null,
     val student: WeeklyStudentDto? = null,
-    @SerialName("ojt_profile") val ojtProfile: WeeklyProfileDto? = null
+    @SerialName("ojt_profile") val ojtProfile: WeeklyProfileDto? = null,
+    @SerialName("source_revision") val sourceRevision: String = "",
+    val stale: Boolean = false
 )
 
 @Serializable
@@ -372,7 +372,8 @@ data class SummarizeData(
     val model: String? = null,
     val persisted: Boolean = false,
     @SerialName("week_start") val weekStart: String? = null,
-    @SerialName("week_end") val weekEnd: String? = null
+    @SerialName("week_end") val weekEnd: String? = null,
+    @SerialName("source_revision") val sourceRevision: String = ""
 )
 
 @Serializable

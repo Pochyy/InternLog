@@ -24,7 +24,7 @@ class AppContainer(private val context: Context) {
         ApiClient.create(
             baseUrl = BuildConfig.API_BASE_URL,
             tokenProvider = { sessionManager.currentToken },
-            onUnauthorized = { sessionManager.onUnauthorized() },
+            onUnauthorized = { token -> sessionManager.onUnauthorized(token) },
             logRequests = BuildConfig.DEBUG
         )
     }

@@ -7,6 +7,7 @@ object Routes {
     const val REGISTER = "register"
     const val FORGOT_PASSWORD = "forgot_password"
     const val RESET_PASSWORD = "reset_password?token={token}"
+    const val ACCOUNT_SECURITY = "account_security"
     const val DASHBOARD = "dashboard"
     const val OJT_SETUP = "ojt_setup"
     const val TIME_LOGS = "time_logs"

@@ -125,7 +125,8 @@ public class GeminiService {
 
         try {
             JsonNode response = client.post()
-                    .uri("/models/{model}:generateContent?key={key}", gemini.getModel(), gemini.getApiKey())
+                    .uri("/models/{model}:generateContent", gemini.getModel())
+                    .header("x-goog-api-key", gemini.getApiKey())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of(
                             "systemInstruction", Map.of("parts", List.of(Map.of("text", system))),
@@ -152,13 +153,12 @@ public class GeminiService {
             }
             return new GeminiResult(result, gemini.getModel());
         } catch (RestClientResponseException error) {
-            log.error("Gemini {} error status={} body={}", errorLabel, error.getStatusCode().value(),
-                    truncate(error.getResponseBodyAsString()));
+            log.error("Gemini {} error status={}", errorLabel, error.getStatusCode().value());
             throw new ApiException(HttpStatus.BAD_GATEWAY,
                     "The " + errorLabel + " service returned an error ("
                             + error.getStatusCode().value() + "). Please try again.");
         } catch (ResourceAccessException error) {
-            log.error("Gemini {} network error: {}", errorLabel, error.getMessage());
+            log.error("Gemini {} network error.", errorLabel);
             boolean timeout = error.getCause() instanceof SocketTimeoutException
                     || String.valueOf(error.getMessage()).toLowerCase().contains("timed out");
             throw new ApiException(timeout ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY,
@@ -167,15 +167,10 @@ public class GeminiService {
         } catch (ApiException error) {
             throw error;
         } catch (Exception error) {
-            log.error("Gemini {} unexpected error: {}", errorLabel, error.getMessage());
+            log.error("Gemini {} unexpected error.", errorLabel);
             throw new ApiException(HttpStatus.BAD_GATEWAY,
                     "Unable to reach the " + errorLabel + " service. Please try again.");
         }
-    }
-
-    private String truncate(String value) {
-        if (value == null) return "";
-        return value.length() > 500 ? value.substring(0, 500) : value;
     }
 
     private void checkRateLimit(String userId) {

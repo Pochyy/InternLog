@@ -61,13 +61,49 @@ public class AuthController {
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@Valid @RequestBody Dtos.ForgotPasswordRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(
-                "Password recovery token generated. Use the recovery link below within 15 minutes.",
+                "If eligible, check your email for a recovery code.",
                 authService.forgotPassword(request)));
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<?> resend(@AuthenticationPrincipal User user) {
+        authService.resendVerification(user);
+        return ResponseEntity.ok(ApiResponse.message("Check your email. If needed, wait one minute before requesting another code."));
+    }
+
+    @PostMapping("/request-email-change")
+    public ResponseEntity<?> requestEmail(@AuthenticationPrincipal User user,
+            @RequestHeader("Authorization") String authorization, @Valid @RequestBody Dtos.EmailChangeRequest request) {
+        authService.requestEmailChange(user, token(authorization), request.email());
+        return ResponseEntity.ok(ApiResponse.message("Check the new email for a verification code."));
+    }
+
+    @PostMapping("/verify-email")
+    public ResponseEntity<?> verifyEmail(@AuthenticationPrincipal User user,
+            @RequestHeader("Authorization") String authorization, @Valid @RequestBody Dtos.VerifyEmailRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(authService.verifyEmail(user, token(authorization), request.code())));
+    }
+
+    @PostMapping("/enable-password")
+    public ResponseEntity<?> enablePassword(@AuthenticationPrincipal User user,
+            @RequestHeader("Authorization") String authorization, @Valid @RequestBody Dtos.EnablePasswordRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(authService.enablePassword(user, token(authorization), request.password())));
+    }
+
+    @GetMapping("/google/link/url")
+    public ResponseEntity<?> googleLinkUrl(@AuthenticationPrincipal User user, @RequestHeader("Authorization") String authorization) {
+        return ResponseEntity.ok(ApiResponse.ok(authService.linkGoogleUrl(user, token(authorization))));
+    }
+
+    @PostMapping("/google/link")
+    public ResponseEntity<?> linkGoogle(@AuthenticationPrincipal User user, @RequestHeader("Authorization") String authorization,
+            @RequestBody Dtos.GoogleAuthRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(authService.linkGoogle(user, token(authorization), request)));
     }
 
     @GetMapping("/verify-reset-token")
     public ResponseEntity<?> verifyResetToken(@RequestParam("token") String token) {
-        return ResponseEntity.ok(ApiResponse.ok(authService.verifyResetToken(token)));
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(ApiResponse.ok(authService.verifyResetToken(token)));
     }
 
     @PostMapping("/reset-password")

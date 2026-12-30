@@ -230,7 +230,7 @@ export default function ResetPassword() {
                     id="reset_token"
                     type="text"
                     className="form-input"
-                    placeholder="Paste your 64-character recovery token"
+                    placeholder="Paste the recovery code from your email"
                     value={token}
                     onChange={(e) => setToken(e.target.value)}
                     required

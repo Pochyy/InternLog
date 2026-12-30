@@ -46,4 +46,12 @@ public class NotificationLog {
 
     @Column(name = "error_message", length = 500)
     private String errorMessage;
+    @Column(name = "attempt_count")
+    private Integer attemptCount;
+    @Column(name = "claim_id", length = 36)
+    private String claimId;
+    @Column(name = "claim_expires_at", length = 40)
+    private String claimExpiresAt;
+    @Column(name = "next_attempt_at", length = 40)
+    private String nextAttemptAt;
 }

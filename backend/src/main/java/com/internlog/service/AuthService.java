@@ -41,12 +41,15 @@ public class AuthService {
     private final MetricsService metricsService;
     private final GoogleAuthService googleAuthService;
     private final AppProperties properties;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final java.security.SecureRandom random = new java.security.SecureRandom();
+    private static final String RESET = "RESET", VERIFY = "VERIFY", EMAIL_CHANGE = "EMAIL_CHANGE";
 
     public AuthService(UserRepository users, OjtProfileRepository profiles,
                        RevokedTokenRepository revokedTokens, PasswordResetTokenRepository resetTokens,
                        PasswordEncoder passwordEncoder, JwtService jwtService,
                        MetricsService metricsService, GoogleAuthService googleAuthService,
-                       AppProperties properties) {
+                       AppProperties properties, org.springframework.context.ApplicationEventPublisher events) {
         this.users = users;
         this.profiles = profiles;
         this.revokedTokens = revokedTokens;
@@ -55,11 +58,12 @@ public class AuthService {
         this.jwtService = jwtService;
         this.metricsService = metricsService;
         this.googleAuthService = googleAuthService;
-        this.properties = properties;
+        this.properties = properties; this.events = events;
     }
 
+    @Transactional
     public Dtos.AuthResponse register(Dtos.RegisterRequest request) {
-        String email = request.email().trim().toLowerCase();
+        String email = request.email().trim().toLowerCase(java.util.Locale.ROOT);
         if (request.confirmPassword() != null && !request.password().equals(request.confirmPassword())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Password and Confirm Password do not match.");
         }
@@ -74,7 +78,9 @@ public class AuthService {
         user.setUserId(UUID.randomUUID().toString());
         user.setEmail(email);
         user.setFullName(fullName);
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setPasswordHash(encodePassword(request.password()));
+        user.setPasswordState("ENABLED");
+        user.setEmailVerified(false);
         user.setRole("student");
         user.setProfilePictureUrl(avatar(fullName));
         user.setCreatedAt(now);
@@ -83,28 +89,31 @@ public class AuthService {
         user.setTokenVersion(0);
         users.save(user);
 
-        return new Dtos.AuthResponse(jwtService.generate(user), toUserDto(user), null);
+        issue(user, VERIFY, email);
+        return session(user, "password", System.currentTimeMillis());
     }
 
+    @Transactional
     public Dtos.AuthResponse login(Dtos.LoginRequest request) {
-        String email = request.email().trim().toLowerCase();
-        User user = users.findByEmailIgnoreCase(email)
+        String email = request.email().trim().toLowerCase(java.util.Locale.ROOT);
+        User user = users.lockByEmail(email)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED,
                         "Invalid email or password. Please check your credentials and try again."));
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (!user.getEmail().equalsIgnoreCase(email) || "DISABLED".equals(user.getPasswordState())
+                || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new ApiException(HttpStatus.UNAUTHORIZED,
                     "Invalid email or password. Please check your credentials and try again.");
         }
 
         String now = DateTimeUtils.nowIso();
+        user.setPasswordState("ENABLED");
         user.setLastLoginAt(now);
         users.save(user);
-        return new Dtos.AuthResponse(jwtService.generate(user), toUserDto(user),
-                attachMetrics(profiles.findByUserUserId(user.getUserId()).orElse(null), user.getUserId()));
+        if (!Boolean.TRUE.equals(user.getEmailVerified())) issue(user, VERIFY, user.getEmail());
+        return session(user, "password", System.currentTimeMillis());
     }
-
     public void logout(String token) {
-        if (token == null || token.isBlank() || revokedTokens.existsByToken(token)) return;
+        if (token == null || token.isBlank() || revokedTokens.existsByToken(sha256(token))) return;
         long expiresAt;
         try {
             expiresAt = jwtService.expiresAtEpoch(token);
@@ -112,23 +121,24 @@ public class AuthService {
             expiresAt = Instant.now().plus(24, ChronoUnit.HOURS).toEpochMilli();
         }
         RevokedToken revoked = new RevokedToken();
-        revoked.setToken(token);
+        revoked.setToken(sha256(token));
         revoked.setRevokedAt(DateTimeUtils.nowIso());
         revoked.setExpiresAt(Instant.ofEpochMilli(expiresAt).toString());
         revokedTokens.save(revoked);
     }
 
     public Dtos.MeResponse me(User user) {
-        return new Dtos.MeResponse(toUserDto(user),
+        return new Dtos.MeResponse(toUserDto(user), !Boolean.TRUE.equals(user.getEmailVerified()) ? null :
                 attachMetrics(profiles.findByUserUserId(user.getUserId()).orElse(null), user.getUserId()));
     }
 
     @Transactional
     public Dtos.TokenData changePassword(User user, String token, Dtos.ChangePasswordRequest request) {
-        User record = users.findById(user.getUserId())
+        User record = users.lockById(user.getUserId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User account not found."));
-        if (!passwordEncoder.matches(request.currentPassword(), record.getPasswordHash())) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED,
+        if (record.getTokenVersion() != user.getTokenVersion()) throw new ApiException(HttpStatus.UNAUTHORIZED, "Session expired.");
+        if ("DISABLED".equals(record.getPasswordState()) || !passwordEncoder.matches(request.currentPassword(), record.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Current password is incorrect. Please verify and try again.");
         }
         if (request.newPassword().equals(request.currentPassword())) {
@@ -140,7 +150,9 @@ public class AuthService {
                     "New password and confirmation password do not match.");
         }
 
-        record.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        record.setPasswordHash(encodePassword(request.newPassword()));
+        record.setPasswordState("ENABLED");
+        resetTokens.markUnusedAsUsed(record.getUserId(), DateTimeUtils.nowIso());
         record.setTokenVersion(record.getTokenVersion() + 1);
         record.setUpdatedAt(DateTimeUtils.nowIso());
         users.save(record);
@@ -150,72 +162,156 @@ public class AuthService {
 
     @Transactional
     public Dtos.ForgotPasswordData forgotPassword(Dtos.ForgotPasswordRequest request) {
-        String email = request.email().trim().toLowerCase();
-        User user = users.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
-                        "No registered student account was found with that email address."));
+        users.lockByEmail(request.email().trim().toLowerCase(java.util.Locale.ROOT)).ifPresent(user -> {
+            if (user.getEmail().equalsIgnoreCase(request.email().trim())
+                    && Boolean.TRUE.equals(user.getEmailVerified()) && "ENABLED".equals(user.getPasswordState())) {
+                issue(user, RESET, user.getEmail());
+            }
+        });
+        return new Dtos.ForgotPasswordData("If eligible, an email will arrive. For legacy accounts sign in with an existing credential or contact support.");
+    }
 
-        String now = DateTimeUtils.nowIso();
-        resetTokens.markUnusedAsUsed(user.getUserId(), now);
+    private void issue(User user, String purpose, String targetEmail) {
+        Instant now = Instant.now();
+        var previous = resetTokens.findFirstByUserUserIdAndPurposeOrderByCreatedAtDesc(user.getUserId(), purpose);
+        if (previous.isPresent() && Instant.parse(previous.get().getCreatedAt()).plusSeconds(60).isAfter(now)) return;
+        resetTokens.invalidatePurpose(user.getUserId(), purpose, now.toString());
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String raw = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        PasswordResetToken record = new PasswordResetToken();
+        record.setResetId(UUID.randomUUID().toString());
+        record.setUser(user);
+        record.setPurpose(purpose);
+        record.setTargetEmail(targetEmail);
+        record.setTokenHash(sha256(raw));
+        record.setCreatedAt(now.toString());
+        record.setExpiresAt(now.plus(15, ChronoUnit.MINUTES).toString());
+        resetTokens.save(record);
+        events.publishEvent(new AccountMailService.Delivery(targetEmail, purpose, raw));
+    }
 
-        String rawToken = UUID.randomUUID().toString().replace("-", "")
-                + UUID.randomUUID().toString().replace("-", "");
-        String hash = sha256(rawToken);
-        PasswordResetToken reset = new PasswordResetToken();
-        reset.setResetId(UUID.randomUUID().toString());
-        reset.setUser(user);
-        reset.setTokenHash(hash);
-        reset.setCreatedAt(now);
-        reset.setExpiresAt(Instant.now().plus(15, ChronoUnit.MINUTES).toString());
-        resetTokens.save(reset);
-
-        return new Dtos.ForgotPasswordData(user.getEmail(),
-                new Dtos.DevResetDto(rawToken, "/reset-password?token=" + rawToken, 15, reset.getExpiresAt()));
+    private PasswordResetToken validToken(String rawToken, String... purposes) {
+        PasswordResetToken reset = resetTokens.findByTokenHash(sha256(rawToken.trim()))
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid or expired code."));
+        if (!java.util.Arrays.asList(purposes).contains(reset.getPurpose()) || reset.getUsedAt() != null
+                || !Instant.parse(reset.getExpiresAt()).isAfter(Instant.now())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid or expired code.");
+        }
+        return reset;
     }
 
     public Dtos.ResetTokenData verifyResetToken(String rawToken) {
-        PasswordResetToken reset = resetTokens.findByTokenHash(sha256(rawToken))
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
-                        "Invalid or unrecognized password recovery token."));
-        if (reset.getUsedAt() != null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This password recovery link has already been used. Please request a new one.");
-        }
-        if (Instant.parse(reset.getExpiresAt()).isBefore(Instant.now())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This password recovery token has expired. Please request a new one.");
-        }
-        return new Dtos.ResetTokenData(reset.getUser().getEmail(), reset.getUser().getFullName(),
-                reset.getExpiresAt());
+        PasswordResetToken reset = validToken(rawToken, RESET);
+        return new Dtos.ResetTokenData("", "", reset.getExpiresAt());
     }
 
     @Transactional
     public void resetPassword(Dtos.ResetPasswordRequest request) {
-        PasswordResetToken reset = resetTokens.findByTokenHash(sha256(request.token().trim()))
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
-                        "Invalid or unrecognized password recovery token."));
-        if (reset.getUsedAt() != null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This password recovery token has already been used. Please request a new recovery link.");
-        }
-        if (Instant.parse(reset.getExpiresAt()).isBefore(Instant.now())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This password recovery token has expired. Please request a new recovery link.");
+        PasswordResetToken reset = validToken(request.token(), RESET);
+        User user = users.lockById(reset.getUser().getUserId()).orElseThrow();
+        if (!Boolean.TRUE.equals(user.getEmailVerified()) || !"ENABLED".equals(user.getPasswordState())
+                || !user.getEmail().equalsIgnoreCase(reset.getTargetEmail())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid or expired recovery code.");
         }
         if (!request.newPassword().equals(request.confirmPassword())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "New password and confirmation password do not match.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "New password and confirmation do not match.");
         }
-
-        User user = reset.getUser();
-        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        consume(reset);
+        user.setPasswordHash(encodePassword(request.newPassword()));
         user.setTokenVersion(user.getTokenVersion() + 1);
         user.setUpdatedAt(DateTimeUtils.nowIso());
+        resetTokens.markUnusedAsUsed(user.getUserId(), DateTimeUtils.nowIso());
         users.save(user);
-        reset.setUsedAt(DateTimeUtils.nowIso());
-        resetTokens.save(reset);
     }
 
+    private void consume(PasswordResetToken token) {
+        if (!Instant.parse(token.getExpiresAt()).isAfter(Instant.now())
+                || resetTokens.consume(token.getTokenHash(), DateTimeUtils.nowIso()) != 1) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid or used code.");
+        }
+    }
+
+    private User currentLocked(User principal) {
+        User user = users.lockById(principal.getUserId()).orElseThrow();
+        if (user.getTokenVersion() != principal.getTokenVersion())
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Session expired.");
+        return user;
+    }
+
+    private Claims requireRecent(String token, User user) {
+        var claims = jwtService.parse(token);
+        Number time = claims.get("auth_time", Number.class);
+        if (time == null || System.currentTimeMillis() - time.longValue() > 5 * 60 * 1000L
+                || !user.getUserId().equals(claims.get("user_id", String.class))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Sign in again before changing account security settings.");
+        }
+        return claims;
+    }
+
+    @Transactional
+    public void resendVerification(User principal) {
+        User user = currentLocked(principal);
+        if (!Boolean.TRUE.equals(user.getEmailVerified())) issue(user, VERIFY, user.getEmail());
+    }
+
+    @Transactional
+    public void requestEmailChange(User principal, String token, String email) {
+        User user = currentLocked(principal);
+        requireRecent(token, user);
+        String target = email.trim().toLowerCase(java.util.Locale.ROOT);
+        if (users.findByEmailIgnoreCase(target).filter(other -> !other.getUserId().equals(user.getUserId())).isPresent())
+            throw new ApiException(HttpStatus.CONFLICT, "Email cannot be used.");
+        issue(user, EMAIL_CHANGE, target);
+    }
+
+    @Transactional
+    public Dtos.AuthResponse verifyEmail(User principal, String token, String code) {
+        User user = currentLocked(principal);
+        PasswordResetToken record = validToken(code, VERIFY, EMAIL_CHANGE);
+        if (!record.getUser().getUserId().equals(user.getUserId()))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid or expired code.");
+        if (VERIFY.equals(record.getPurpose()) && !user.getEmail().equalsIgnoreCase(record.getTargetEmail()))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid or expired code.");
+        if (EMAIL_CHANGE.equals(record.getPurpose())) {
+            requireRecent(token, user);
+            if (users.findByEmailIgnoreCase(record.getTargetEmail()).filter(other -> !other.getUserId().equals(user.getUserId())).isPresent())
+                throw new ApiException(HttpStatus.CONFLICT, "Email cannot be used.");
+            user.setEmail(record.getTargetEmail());
+        }
+        consume(record);
+        user.setEmailVerified(true);
+        user.setEmailVerifiedAt(DateTimeUtils.nowIso());
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        user.setUpdatedAt(DateTimeUtils.nowIso());
+        resetTokens.markUnusedAsUsed(user.getUserId(), DateTimeUtils.nowIso());
+        users.saveAndFlush(user);
+        var claims = jwtService.parse(token);
+        Number time = claims.get("auth_time", Number.class);
+        return session(user, claims.get("auth_method", String.class), time == null ? 0L : time.longValue());
+    }
+
+    @Transactional
+    public Dtos.AuthResponse enablePassword(User principal, String token, String password) {
+        User user = currentLocked(principal);
+        var claims = requireRecent(token, user);
+        if (!"google".equals(claims.get("auth_method", String.class)) || user.getGoogleId() == null
+                || !Boolean.TRUE.equals(user.getEmailVerified()) || "ENABLED".equals(user.getPasswordState())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Sign in using Google and verify your email to enable a password.");
+        }
+        user.setPasswordHash(encodePassword(password));
+        user.setPasswordState("ENABLED");
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        resetTokens.markUnusedAsUsed(user.getUserId(), DateTimeUtils.nowIso());
+        users.save(user);
+        return session(user, "google", ((Number) claims.get("auth_time")).longValue());
+    }
+
+    private Dtos.AuthResponse session(User user, String method, long time) {
+        return new Dtos.AuthResponse(jwtService.generate(user, method, time), toUserDto(user),
+                Boolean.TRUE.equals(user.getEmailVerified())
+                        ? attachMetrics(profiles.findByUserUserId(user.getUserId()).orElse(null), user.getUserId()) : null);
+    }
     public Dtos.GoogleUrlResponse googleUrl() {
         if (!googleAuthService.isGoogleConfigured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -226,7 +322,7 @@ public class AuthService {
                 properties.getGoogle().getRedirectUri());
     }
 
-    public Dtos.AuthResponse googleAuth(Dtos.GoogleAuthRequest request) {
+    private GoogleAuthService.GoogleProfile googleProfile(Dtos.GoogleAuthRequest request, String linkUser) {
         String code = request.code() == null ? "" : request.code().trim();
         String providedIdToken = request.idToken() == null ? "" : request.idToken().trim();
         String state = request.state() == null ? "" : request.state().trim();
@@ -253,59 +349,81 @@ public class AuthService {
                 throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
                         "Google sign-in is not configured. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI to backend/.env.");
             }
-            googleAuthService.verifyState(state);
+            if (linkUser == null) googleAuthService.verifyState(state);
+            else {
+                try {
+                    Claims claims = jwtService.parse(state);
+                    if (!"google_link".equals(claims.get("purpose", String.class))
+                            || !linkUser.equals(claims.get("link_user", String.class))) throw new IllegalArgumentException();
+                } catch (Exception e) { throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid account-link state."); }
+            }
             idToken = googleAuthService.exchangeCodeForIdToken(code);
             audiences.add(properties.getGoogle().getClientId());
         }
 
-        GoogleAuthService.GoogleProfile profile = googleAuthService.verifyIdToken(idToken, audiences);
+        return googleAuthService.verifyIdToken(idToken, audiences);
+    }
+
+    @Transactional
+    public Dtos.AuthResponse googleAuth(Dtos.GoogleAuthRequest request) {
+        var profile = googleProfile(request, null);
+        User user = users.lockByGoogleId(profile.sub()).orElse(null);
         String now = DateTimeUtils.nowIso();
-        User user = users.findByGoogleId(profile.sub())
-                .or(() -> users.findByEmailIgnoreCase(profile.email()))
-                .orElse(null);
-
-        if (user != null && user.getGoogleId() != null && !user.getGoogleId().equals(profile.sub())) {
-            throw new ApiException(HttpStatus.CONFLICT,
-                    "This email is already linked to a different Google account.");
-        }
-
         if (user == null) {
-            String fullName = (profile.name() == null || profile.name().isBlank()
-                    ? profile.email().split("@")[0] : profile.name()).trim();
-            if (fullName.length() > 100) fullName = fullName.substring(0, 100);
-            if (fullName.length() < 2) fullName = "Google Student";
-
+            if (users.findByEmailIgnoreCase(profile.email()).isPresent())
+                throw new ApiException(HttpStatus.CONFLICT, "Sign in to your existing InternLog account, then explicitly link Google.");
+            String name = profile.name() == null || profile.name().isBlank() ? "Google Student" : profile.name().trim();
             User created = new User();
             created.setUserId(UUID.randomUUID().toString());
             created.setGoogleId(profile.sub());
             created.setEmail(profile.email());
-            created.setFullName(fullName);
+            created.setFullName(name.substring(0, Math.min(name.length(), 100)));
             created.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+            created.setPasswordState("DISABLED");
+            created.setEmailVerified(false);
             created.setRole("student");
-            created.setProfilePictureUrl(googleAvatar(profile.picture(), fullName));
+            created.setProfilePictureUrl(googleAvatar(profile.picture(), name));
             created.setCreatedAt(now);
             created.setUpdatedAt(now);
             created.setLastLoginAt(now);
-            created.setTokenVersion(0);
-            try {
-                user = users.saveAndFlush(created);
-            } catch (DataIntegrityViolationException error) {
-                user = users.findByGoogleId(profile.sub())
-                        .or(() -> users.findByEmailIgnoreCase(profile.email()))
-                        .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,
-                                "An error occurred during Google sign-in."));
+            try { user = users.saveAndFlush(created); }
+            catch (DataIntegrityViolationException e) {
+                throw new ApiException(HttpStatus.CONFLICT, "Account already exists. Retry sign-in or link explicitly.");
             }
-        } else if (user.getGoogleId() == null) {
-            user.setGoogleId(profile.sub());
-            user.setUpdatedAt(now);
+        } else {
+            if (!profile.sub().equals(user.getGoogleId())) throw new ApiException(HttpStatus.CONFLICT, "Google identity changed.");
         }
-
         user.setLastLoginAt(now);
         users.save(user);
-        return new Dtos.AuthResponse(jwtService.generate(user), toUserDto(user),
-                attachMetrics(profiles.findByUserUserId(user.getUserId()).orElse(null), user.getUserId()));
+        if (!Boolean.TRUE.equals(user.getEmailVerified())) issue(user, VERIFY, user.getEmail());
+        return session(user, "google", System.currentTimeMillis());
     }
 
+    public Dtos.GoogleUrlResponse linkGoogleUrl(User principal, String token) {
+        requireRecent(token, principal);
+        if (!googleAuthService.isGoogleConfigured()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Google sign-in is not configured.");
+        String state = jwtService.createState(principal.getUserId());
+        return new Dtos.GoogleUrlResponse(googleAuthService.buildAuthUrl(state), state, properties.getGoogle().getRedirectUri());
+    }
+
+    @Transactional
+    public Dtos.AuthResponse linkGoogle(User principal, String token, Dtos.GoogleAuthRequest request) {
+        requireRecent(token, principal);
+        var profile = googleProfile(request, principal.getUserId());
+        User user = currentLocked(principal);
+        if (!Boolean.TRUE.equals(user.getEmailVerified()) || !user.getEmail().equalsIgnoreCase(profile.email()))
+            throw new ApiException(HttpStatus.CONFLICT, "Google email must match your verified InternLog email.");
+        if (user.getGoogleId() != null && !user.getGoogleId().equals(profile.sub()))
+            throw new ApiException(HttpStatus.CONFLICT, "A different Google identity is already linked.");
+        if (users.findByGoogleId(profile.sub()).filter(other -> !other.getUserId().equals(user.getUserId())).isPresent())
+            throw new ApiException(HttpStatus.CONFLICT, "Google identity is already linked.");
+        user.setGoogleId(profile.sub());
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        resetTokens.markUnusedAsUsed(user.getUserId(), DateTimeUtils.nowIso());
+        users.saveAndFlush(user);
+        var claims = jwtService.parse(token);
+        return session(user, claims.get("auth_method", String.class), ((Number) claims.get("auth_time")).longValue());
+    }
     private Dtos.OjtProfileDto attachMetrics(OjtProfile profile, String userId) {
         if (profile == null) return null;
         Dtos.MetricsDto metrics = metricsService.getMetrics(userId);
@@ -324,7 +442,7 @@ public class AuthService {
                 user.getAcademicProgram(),
                 user.getCreatedAt(),
                 user.getUpdatedAt() == null ? user.getCreatedAt() : user.getUpdatedAt(),
-                user.getLastLoginAt());
+                user.getLastLoginAt(), Boolean.TRUE.equals(user.getEmailVerified()), user.getPasswordState() == null ? "UNKNOWN" : user.getPasswordState(), user.getGoogleId() != null);
     }
 
     public Dtos.OjtProfileDto toProfileDto(OjtProfile profile, double renderedHours, String estimatedCompletionDate) {
@@ -350,6 +468,12 @@ public class AuthService {
             return picture;
         }
         return avatar(name);
+    }
+
+    private String encodePassword(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Password is too long for this password hashing method.");
+        return passwordEncoder.encode(password);
     }
 
     private String sha256(String value) {

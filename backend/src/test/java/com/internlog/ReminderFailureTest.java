@@ -42,7 +42,7 @@ class ReminderFailureTest extends IntegrationTestSupport {
                 .findByUserUserIdAndNotificationTypeAndReferenceDate(
                         user.getUserId(), "unlogged_day", today)
                 .orElseThrow();
-        Assertions.assertEquals("failed", record.getStatus());
+        Assertions.assertEquals("unknown", record.getStatus());
         Assertions.assertNotNull(record.getErrorMessage());
     }
 }

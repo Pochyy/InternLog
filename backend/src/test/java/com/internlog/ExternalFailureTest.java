@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class ExternalFailureTest extends IntegrationTestSupport {
     private static final MockWebServer GEMINI = new MockWebServer();
 
@@ -47,14 +48,15 @@ class ExternalFailureTest extends IntegrationTestSupport {
                         .contentType("application/json").content(body))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
+        org.junit.jupiter.api.Assertions.assertNotNull(GEMINI.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS));
     }
 
     @Test
-    void geminiFailureReturns502WithoutCrashing() throws Exception {
+    void geminiFailureReturns502WithoutCrashing(org.springframework.boot.test.system.CapturedOutput output) throws Exception {
         GEMINI.enqueue(new MockResponse()
                 .setResponseCode(500)
                 .setHeader("Content-Type", "application/json")
-                .setBody("{\"error\":\"provider down\"}"));
+                .setBody("{\"error\":\"SYNTHETIC_PRIVATE_PROVIDER_PAYLOAD\"}"));
 
         String token = register(uniqueEmail("gemini"));
         String body = objectMapper.writeValueAsString(Map.of(
@@ -67,5 +69,10 @@ class ExternalFailureTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(
                         org.hamcrest.Matchers.containsString("returned an error")));
+        var sent = GEMINI.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS);
+        org.junit.jupiter.api.Assertions.assertNotNull(sent);
+        org.junit.jupiter.api.Assertions.assertNull(sent.getRequestUrl().queryParameter("key"));
+        org.junit.jupiter.api.Assertions.assertEquals("test-key", sent.getHeader("x-goog-api-key"));
+        org.junit.jupiter.api.Assertions.assertFalse(output.getAll().contains("SYNTHETIC_PRIVATE_PROVIDER_PAYLOAD"));
     }
 }

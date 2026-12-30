@@ -38,7 +38,7 @@ public class EmailService {
         AppProperties.Brevo brevo = properties.getBrevo();
         if (brevo.getApiKey() == null || brevo.getApiKey().isBlank()
                 || brevo.getSenderEmail() == null || brevo.getSenderEmail().isBlank()) {
-            return new EmailResult(false, 503, null, "Email notifications are not configured.");
+            return new EmailResult(false, 0, null, "Email notifications are not configured.");
         }
 
         try {
@@ -59,19 +59,17 @@ public class EmailService {
             log.info("Email accepted status=201 messageId={}", messageId);
             return new EmailResult(true, 201, messageId, null);
         } catch (RestClientResponseException error) {
-            String body = error.getResponseBodyAsString();
-            log.error("Brevo error status={} body={}", error.getStatusCode().value(),
-                    body.length() > 500 ? body.substring(0, 500) : body);
-            return new EmailResult(false, 502, null, "The email provider rejected the message.");
+            log.error("Brevo error status={}", error.getStatusCode().value());
+            return new EmailResult(false, error.getStatusCode().value(), null, "The email provider rejected the message.");
         } catch (ResourceAccessException error) {
             boolean timeout = error.getCause() instanceof SocketTimeoutException
                     || String.valueOf(error.getMessage()).toLowerCase().contains("timed out");
-            log.error("Brevo network error: {}", error.getMessage());
+            log.error("Brevo network failure; delivery may be uncertain.");
             return timeout
                     ? new EmailResult(false, 504, null, "The email provider timed out.")
                     : new EmailResult(false, 502, null, "Unable to reach the email provider.");
         } catch (Exception error) {
-            log.error("Brevo unexpected error: {}", error.getMessage());
+            log.error("Brevo unexpected error; delivery may be uncertain.");
             return new EmailResult(false, 502, null, "Unable to reach the email provider.");
         }
     }

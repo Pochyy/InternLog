@@ -60,7 +60,7 @@ public class ReportController {
     public ResponseEntity<?> save(@AuthenticationPrincipal User user,
                                   @Valid @RequestBody Dtos.SaveWeeklyRequest request) {
         ReportService.SaveResult result = reportService.save(user.getUserId(),
-                request.weekStart(), request.summary());
+                request.weekStart(), request.summary(), request.sourceRevision());
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(ApiResponse.ok(result.created()
                                 ? "Weekly report saved successfully."
@@ -74,7 +74,7 @@ public class ReportController {
                                     @Valid @RequestBody Dtos.UpdateWeeklyRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Weekly report updated successfully.",
                 new Dtos.ReportResponse(reportService.update(user.getUserId(), reportId,
-                        request.summary(), request.weekStart()))));
+                        request.summary(), request.weekStart(), request.sourceRevision()))));
     }
 
     @GetMapping("/weekly/{reportId}/pdf")

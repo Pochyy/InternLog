@@ -100,13 +100,13 @@ public class GoogleAuthService {
             throw new ApiException(HttpStatus.UNAUTHORIZED,
                     "Google authorization could not be completed. Please try again.");
         } catch (ResourceAccessException error) {
-            log.error("Google token exchange network error: {}", error.getMessage());
+            log.error("Google token exchange network error.");
             throw new ApiException(HttpStatus.BAD_GATEWAY,
                     "Unable to reach Google sign-in. Please try again.");
         } catch (ApiException error) {
             throw error;
         } catch (Exception error) {
-            log.error("Google token exchange error: {}", error.getMessage());
+            log.error("Google token exchange error.");
             throw new ApiException(HttpStatus.BAD_GATEWAY,
                     "Unable to reach Google sign-in. Please try again.");
         }
@@ -143,14 +143,14 @@ public class GoogleAuthService {
             log.error("Google tokeninfo rejected credential status={}", error.getStatusCode().value());
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid Google credential. Please try again.");
         } catch (ResourceAccessException error) {
-            log.error("Google tokeninfo network error: {}", error.getMessage());
+            log.error("Google token verification network error.");
             boolean timeout = error.getCause() instanceof SocketTimeoutException;
             throw new ApiException(timeout ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY,
                     "Unable to verify the Google credential. Please try again.");
         } catch (ApiException error) {
             throw error;
         } catch (Exception error) {
-            log.error("Google tokeninfo error: {}", error.getMessage());
+            log.error("Google token verification error.");
             throw new ApiException(HttpStatus.BAD_GATEWAY,
                     "Unable to verify the Google credential. Please try again.");
         }

@@ -57,6 +57,9 @@ public class SecurityConfig {
                                 "/api/auth/reset-password",
                                 "/api/auth/google",
                                 "/api/auth/google/url").permitAll()
+                        .requestMatchers("/api/auth/me", "/api/auth/logout", "/api/auth/verify-email",
+                                "/api/auth/resend-verification", "/api/auth/request-email-change")
+                                .hasAnyRole("student", "verification")
                         .requestMatchers("/api/**").hasRole("student")
                         .anyRequest().permitAll())
                 .exceptionHandling(exceptions -> exceptions

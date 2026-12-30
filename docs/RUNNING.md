@@ -22,7 +22,49 @@ The Android project pins Gradle 8.14.3 (wrapper), AGP 8.13.2, and Kotlin 2.2.21.
 
 ---
 
+## Safe local demo (recommended for evaluation)
+
+Use a fresh checkout without existing environment files, or copy only the source to a separate directory. Do not use the legacy launcher or point these commands at any existing database. The demo has no external provider credentials, uses loopback networking, and is discarded on shutdown.
+
+In a PowerShell terminal from the repository root:
+
+```powershell
+cd backend
+# Choose your own local-only password (12+ characters) and strong random JWT secret (32+).
+$env:DEMO_PASSWORD = Read-Host "Local synthetic demo password"
+$env:JWT_SECRET = Read-Host "Local synthetic JWT secret"
+$env:BREVO_API_KEY = ""
+$env:GEMINI_API_KEY = ""
+$env:GOOGLE_CLIENT_ID = ""
+$env:GOOGLE_CLIENT_SECRET = ""
+$env:GOOGLE_ANDROID_CLIENT_ID = ""
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--spring.profiles.active=local-demo --spring.config.import= --spring.datasource.url=jdbc:h2:mem:internlog_demo --spring.jpa.hibernate.ddl-auto=create-drop --server.address=127.0.0.1 --server.port=5000 --app.seed-demo=true --app.reminders.enabled=false"
+```
+
+In a second terminal:
+
+```powershell
+cd frontend
+npm ci
+$env:VITE_API_URL = "http://localhost:5000/api"
+npm run dev -- --host 127.0.0.1
+```
+
+Open http://localhost:5173 and sign in as `student.demo@example.invalid` using the local demo password you chose. The dataset is fictional and date-relative. AI, email verification for new accounts, and Google sign-in require separately configured providers; the pre-verified demo account avoids those dependencies. Stop both processes when finished.
+
+### Optional isolated client contract checks
+
+For a disposable demo backend only, start it on a dedicated port (for example, replace port 5000 with 15741 in the demo command). Then set the following in each test terminal:
+
+```powershell
+$env:INTERNLOG_ISOLATED_API = "http://127.0.0.1:15741/api"
+$env:INTERNLOG_ISOLATED_DEMO_PASSWORD = Read-Host "The synthetic demo password"
+```
+
+Run `npm test` from `frontend/`, followed by `./gradlew.bat :app:testDebugUnitTest` from `android/`. The contract tests are opt-in and write synthetic attendance, journal and report data through the real clients; they skip when the variables are absent. They require a fresh or disposable demo database, never an existing configured database. The Android JVM test also verifies that changed journal content makes a saved report stale until it is reviewed again.
 ## 2. One-command Windows launcher
+
+> Legacy launcher: it can install packages and use a persistent configured database. Do not run it against an existing database before a separately authorized migration, and do not run it merely to evaluate the project. The isolated demo above is the safer path.
 
 From the repository root:
 
@@ -46,6 +88,8 @@ URLs:
 ---
 
 ## 3. Manual start (two terminals)
+
+> For a separately configured environment with an already initialized or authorized migrated schema. A fresh checkout with the default `validate` setting will not create the schema automatically. Use the isolated demo above for first-time evaluation. Set a unique strong JWT secret before startup; never run against existing data without a backup and migration authorization.
 
 ### Terminal 1 — Backend
 
@@ -83,15 +127,15 @@ Three local files are ignored by git and must never be committed:
 
 ```env
 PORT=5000
-JWT_SECRET=replace-with-a-local-secret
+JWT_SECRET=
 JWT_EXPIRES_HOURS=24
 APP_TIMEZONE=Asia/Manila
-SEED_DEMO=true
+SEED_DEMO=false
 
 DB_URL=jdbc:h2:file:./data/internlog;AUTO_SERVER=TRUE
 DB_USERNAME=sa
 DB_PASSWORD=
-JPA_DDL_AUTO=update
+JPA_DDL_AUTO=validate
 
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.5-flash-lite
@@ -117,15 +161,15 @@ AUTH_RATE_LIMIT_MAX=100
 
 | Variable | Purpose | Default / notes |
 | :--- | :--- | :--- |
-| `JWT_SECRET` | Signs session tokens and OAuth state | Any long local secret |
+| `JWT_SECRET` | Signs session tokens and OAuth state | Required, strong unique secret (at least 32 characters) |
 | `JWT_EXPIRES_HOURS` | Session lifetime | `24` |
 | `DB_URL` | H2 JDBC URL | `jdbc:h2:file:./data/internlog;AUTO_SERVER=TRUE` |
 | `DB_USERNAME` / `DB_PASSWORD` | H2 credentials | `sa` / empty locally |
-| `JPA_DDL_AUTO` | Hibernate schema strategy | `update` locally |
+| `JPA_DDL_AUTO` | Hibernate schema strategy | `validate`; use `create-drop` only for isolated synthetic databases |
 | `GEMINI_API_KEY` | Gemini for journal polish and weekly summaries | Missing = clear 503, manual flow still works |
 | `GEMINI_MODEL` | Gemini model id | `gemini-3.5-flash-lite` |
 | `APP_TIMEZONE` | Week/day boundaries | `Asia/Manila` |
-| `SEED_DEMO` | Seeds the demo student/logs/journals | `true` on a fresh DB |
+| `SEED_DEMO` | Seeds demo records | Off; explicitly isolated in-memory local-demo only |
 | `BREVO_API_KEY` | Brevo transactional API key | Missing = 503, never throws |
 | `BREVO_SENDER_EMAIL` | Verified Brevo sender | Required for live email |
 | `BREVO_API_BASE_URL` | Brevo base URL | Tests point this at a local mock |
@@ -272,14 +316,7 @@ Every integration test uses a local mock: Gemini HTTP server, Brevo HTTP server,
 
 ## 8. Demo account
 
-- **Email:** `student.demo@internlog.edu.ph`
-- **Password:** `InternLog2026!`
-- **Role:** Registered OJT Student (`student`)
-
-The demo student, 15 completed logs, 3 journals, and profile are seeded idempotently on a fresh database.
-
-**Reset the local database:** stop the backend, delete `backend/data/internlog.mv.db` and `backend/data/internlog.trace.db`, then start the backend again.
-
+Demo seeding is disabled by default. For isolated demonstrations only, enable the local-demo profile, specify an in-memory H2 database and supply a new authorized demo password. Never reset or delete an existing database. See [P0/P1 migration guide](P0-P1-MIGRATION.md).
 ---
 
 ## 9. Manual reminder trigger

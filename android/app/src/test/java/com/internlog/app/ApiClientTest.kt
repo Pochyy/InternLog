@@ -100,4 +100,13 @@ class ApiClientTest {
         assertEquals("/api/auth/me", request.path)
         assertEquals("Bearer abc123", request.getHeader("Authorization"))
     }
+    @Test
+    fun lateUnauthorizedPreservesRotatedSession() = runTest {
+        sessionManager.save("old-token")
+        sessionManager.save("new-token")
+        sessionManager.onUnauthorized("old-token")
+        assertEquals("new-token", sessionManager.currentToken)
+        sessionManager.onUnauthorized("new-token")
+        assertNull(sessionManager.currentToken)
+    }
 }

@@ -11,12 +11,12 @@ class ReportRepository(private val api: ApiService) {
         safeApiCall { api.summarizeWeekly(SummarizeRequest(weekStart)) }
             .mapSuspend { it.requireData() }
 
-    suspend fun save(weekStart: String, summary: String): Result<SavedReportDto> =
-        safeApiCall { api.saveWeeklyReport(SaveWeeklyReportRequest(weekStart, summary)) }
+    suspend fun save(weekStart: String, summary: String, sourceRevision: String = ""): Result<SavedReportDto> =
+        safeApiCall { api.saveWeeklyReport(SaveWeeklyReportRequest(weekStart, summary, sourceRevision)) }
             .mapSuspend { it.requireData().report }
 
-    suspend fun update(reportId: String, summary: String): Result<SavedReportDto> =
-        safeApiCall { api.updateWeeklyReport(reportId, UpdateWeeklyReportRequest(summary)) }
+    suspend fun update(reportId: String, summary: String, sourceRevision: String = ""): Result<SavedReportDto> =
+        safeApiCall { api.updateWeeklyReport(reportId, UpdateWeeklyReportRequest(summary, sourceRevision)) }
             .mapSuspend { it.requireData().report }
 
     suspend fun downloadPdf(reportId: String): Result<ByteArray> =

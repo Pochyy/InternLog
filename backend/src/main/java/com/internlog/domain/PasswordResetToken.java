@@ -39,4 +39,10 @@ public class PasswordResetToken {
 
     @Column(name = "created_at", nullable = false, length = 40)
     private String createdAt;
+
+    @Column(length = 24)
+    private String purpose;
+
+    @Column(name = "target_email", length = 255)
+    private String targetEmail;
 }

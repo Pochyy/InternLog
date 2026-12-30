@@ -188,7 +188,7 @@ export default function Register() {
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
               </span>
-              <span>End-to-end encrypted account security</span>
+              <span>Password hashing and verified account access</span>
             </li>
             <li className="showcase-feature-item">
               <span className="feature-check-icon" aria-hidden="true">

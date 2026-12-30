@@ -12,6 +12,7 @@ import androidx.navigation.navArgument
 import com.internlog.app.AppContainer
 import com.internlog.app.ui.appViewModelFactory
 import com.internlog.app.ui.auth.ForgotPasswordScreen
+import com.internlog.app.ui.auth.AccountSecurityScreen
 import com.internlog.app.ui.auth.LoginScreen
 import com.internlog.app.ui.auth.RegisterScreen
 import com.internlog.app.ui.auth.ResetPasswordScreen
@@ -66,7 +67,7 @@ fun InternLogNavHost(
             LoginScreen(
                 factory = factory,
                 onLoggedIn = {
-                    navController.navigate(Routes.DASHBOARD) {
+                    navController.navigate(if (container.sessionManager.needsVerification) Routes.ACCOUNT_SECURITY else Routes.DASHBOARD) {
                         popUpTo(0) { inclusive = true }
                     }
                 },
@@ -79,7 +80,7 @@ fun InternLogNavHost(
             RegisterScreen(
                 factory = factory,
                 onRegistered = {
-                    navController.navigate(Routes.DASHBOARD) {
+                    navController.navigate(if (container.sessionManager.needsVerification) Routes.ACCOUNT_SECURITY else Routes.DASHBOARD) {
                         popUpTo(0) { inclusive = true }
                     }
                 },
@@ -118,6 +119,12 @@ fun InternLogNavHost(
                     }
                 }
             )
+        }
+
+        composable(Routes.ACCOUNT_SECURITY) {
+            AccountSecurityScreen(container.authRepository,
+                onVerified = { navController.navigate(Routes.DASHBOARD) { popUpTo(0) { inclusive = true } } },
+                onLogout = onLogout)
         }
 
         composable(Routes.DASHBOARD) {
@@ -214,6 +221,7 @@ fun InternLogNavHost(
                 ProfileScreen(
                     factory = factory,
                     contentPadding = padding,
+                    onAccountSecurity = { navController.navigate(Routes.ACCOUNT_SECURITY) },
                     onLoggedOut = {
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }

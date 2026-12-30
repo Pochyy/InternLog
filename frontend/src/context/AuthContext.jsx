@@ -7,6 +7,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ojtProfile, setOjtProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [restoreError, setRestoreError] = useState(false);
 
   useEffect(() => {
     async function restoreSession() {
@@ -18,6 +19,7 @@ export function AuthProvider({ children }) {
 
       try {
         const res = await apiRequest('/auth/me', { method: 'GET' });
+        if (localStorage.getItem('internlog_token') !== token) return;
         if (res.success && res.data?.user) {
           setUser(res.data.user);
           setOjtProfile(res.data.ojt_profile || null);
@@ -26,7 +28,9 @@ export function AuthProvider({ children }) {
           setUser(null);
         }
       } catch (err) {
-        localStorage.removeItem('internlog_token');
+        if (localStorage.getItem('internlog_token') !== token && localStorage.getItem('internlog_token')) return;
+        if (err.status === 401) localStorage.removeItem('internlog_token');
+        else setRestoreError(true);
         setUser(null);
       } finally {
         setLoading(false);
@@ -71,8 +75,8 @@ export function AuthProvider({ children }) {
     return res;
   };
 
-  const loginWithGoogle = async (code, state) => {
-    const res = await apiRequest('/auth/google', {
+  const loginWithGoogle = async (code, state, linking = false) => {
+    const res = await apiRequest(linking ? '/auth/google/link' : '/auth/google', {
       method: 'POST',
       body: JSON.stringify({ code, state })
     });
@@ -86,6 +90,15 @@ export function AuthProvider({ children }) {
     return res;
   };
 
+  const accountAction = async (endpoint, payload = {}) => {
+    const res = await apiRequest(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+    if (res.data?.token) {
+      localStorage.setItem('internlog_token', res.data.token);
+      setUser(res.data.user);
+      setOjtProfile(res.data.ojt_profile || null);
+    }
+    return res;
+  };
   const updateUserProfile = async (profilePayload) => {
     const res = await apiRequest('/users/profile', {
       method: 'PUT',
@@ -136,6 +149,8 @@ export function AuthProvider({ children }) {
         ojtProfile,
         setOjtProfile,
         loading,
+        restoreError,
+        accountAction,
         isAuthenticated: !!user,
         register,
         login,

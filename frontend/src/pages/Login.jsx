@@ -152,7 +152,7 @@ export default function Login() {
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
               </span>
-              <span>Encrypted account protection & seamless cloud sync</span>
+              <span>Protected account access and shared web/mobile records</span>
             </li>
           </ul>
         </aside>

@@ -23,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class SeedService implements CommandLineRunner {
     private static final Logger log = LoggerFactory.getLogger(SeedService.class);
-    private static final String DEMO_EMAIL = "student.demo@internlog.edu.ph";
-    private static final String DEMO_PASSWORD = "InternLog2026!";
+    private static final String DEMO_EMAIL = "student.demo@example.invalid";
+    private final org.springframework.core.env.Environment environment;
 
     private final AppProperties properties;
     private final UserRepository users;
@@ -36,37 +36,46 @@ public class SeedService implements CommandLineRunner {
 
     public SeedService(AppProperties properties, UserRepository users, OjtProfileRepository profiles,
                        DailyTimeLogRepository logs, JournalEntryRepository journals,
-                       PasswordEncoder passwordEncoder, MetricsService metricsService) {
+                       PasswordEncoder passwordEncoder, MetricsService metricsService, org.springframework.core.env.Environment environment) {
         this.properties = properties;
         this.users = users;
         this.profiles = profiles;
         this.logs = logs;
         this.journals = journals;
         this.passwordEncoder = passwordEncoder;
-        this.metricsService = metricsService;
+        this.metricsService = metricsService; this.environment = environment;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
         if (!properties.isSeedDemo()) return;
+        if (!environment.acceptsProfiles(org.springframework.core.env.Profiles.of("local-demo"))
+                || environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod", "production"))
+                || !environment.getProperty("spring.datasource.url", "").startsWith("jdbc:h2:mem:")) {
+            throw new IllegalStateException("Demo seeding is restricted to the local-demo profile and an isolated in-memory database.");
+        }
+        String demoPassword = environment.getProperty("DEMO_PASSWORD", "");
+        if (demoPassword.length() < 12) throw new IllegalStateException("Set an explicit local DEMO_PASSWORD.");
 
         String now = DateTimeUtils.nowIso();
+        LocalDate end = LocalDate.parse(DateTimeUtils.today(properties.getTimezone())).minusDays(1);
+        LocalDate start = end.minusDays(20).with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         User demo = users.findByEmailIgnoreCase(DEMO_EMAIL).orElseGet(() -> {
             User created = new User();
             created.setUserId(UUID.randomUUID().toString());
             created.setEmail(DEMO_EMAIL);
-            created.setFullName("Vinzent Emmanuel M. Lariosa");
-            created.setPasswordHash(passwordEncoder.encode(DEMO_PASSWORD));
+            created.setFullName("Demo Student");
+            created.setPasswordHash(passwordEncoder.encode(demoPassword));
             created.setRole("student");
-            created.setProfilePictureUrl("https://ui-avatars.com/api/?name=Vinzent+Lariosa&background=0D9488&color=fff");
-            created.setStudentIdNumber("22-4518-892");
-            created.setContactNumber("+63 917 555 0192");
+            created.setProfilePictureUrl(null);
+            created.setStudentIdNumber("DEMO-001");
+            created.setContactNumber(null);
             created.setAcademicProgram("BS in Information Technology");
             created.setCreatedAt(now);
             created.setUpdatedAt(now);
             created.setLastLoginAt(now);
-            created.setTokenVersion(0);
+            created.setTokenVersion(0); created.setPasswordState("ENABLED"); created.setEmailVerified(true);
             return users.save(created);
         });
 
@@ -74,18 +83,17 @@ public class SeedService implements CommandLineRunner {
             OjtProfile created = new OjtProfile();
             created.setProfileId(UUID.randomUUID().toString());
             created.setUser(demo);
-            created.setCompanyName("Accenture Technology Solutions PH");
+            created.setCompanyName("Example Technology Lab");
             created.setRequiredHours(486);
             created.setRenderedHours(120);
-            created.setStartDate("2026-11-03");
+            created.setStartDate(start.toString());
             created.setWorkingDays("Monday,Tuesday,Wednesday,Thursday,Friday");
             created.setUpdatedAt(now);
             return profiles.save(created);
         });
 
         if (logs.countByUserUserIdAndStatus(demo.getUserId(), "completed") == 0) {
-            LocalDate cursor = LocalDate.parse("2026-11-03");
-            LocalDate end = LocalDate.parse("2026-11-23");
+            LocalDate cursor = start;
             while (!cursor.isAfter(end)) {
                 if (cursor.getDayOfWeek() != DayOfWeek.SATURDAY
                         && cursor.getDayOfWeek() != DayOfWeek.SUNDAY) {
@@ -106,18 +114,18 @@ public class SeedService implements CommandLineRunner {
             }
         }
 
-        if (journals.countByUserUserIdAndEntryDateBetween(demo.getUserId(), "2026-11-03", "2026-11-05") == 0) {
-            createJournal(demo, now, "2026-11-03",
+        if (journals.countByUserUserIdAndEntryDateBetween(demo.getUserId(), start.toString(), start.plusDays(2).toString()) == 0) {
+            createJournal(demo, now, start.toString(),
                     "First day orientation. Met the team, reviewed the onboarding checklist, and set up my development environment.",
                     "On my first day, I completed the company orientation and met the project team. I reviewed the onboarding checklist, configured my development environment, and documented the access requirements needed for the coming week.",
                     "Company onboarding and environment setup",
                     "Learning the project structure and tooling");
-            createJournal(demo, now, "2026-11-04",
+            createJournal(demo, now, start.plusDays(1).toString(),
                     "Read the codebase, traced the login flow, and fixed a small validation issue in the registration form.",
                     "I explored the codebase and traced the authentication flow from the client form to the API. I then corrected a validation issue in the registration form and verified the fix with a manual test.",
                     "Code tracing and form validation",
                     "Understanding the existing authentication structure");
-            createJournal(demo, now, "2026-11-05",
+            createJournal(demo, now, start.plusDays(2).toString(),
                     "Worked on API documentation and tested error handling for invalid login attempts.",
                     "I updated the API documentation for the authentication endpoints and tested the error handling for invalid login attempts. I confirmed that the client displays clear messages for rejected credentials.",
                     "API documentation and error handling",

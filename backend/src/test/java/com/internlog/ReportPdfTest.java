@@ -16,7 +16,7 @@ class ReportPdfTest extends IntegrationTestSupport {
     @Test
     void weeklyReportSavesAndDownloadsRealPdf() throws Exception {
         String token = register(uniqueEmail("report"));
-        String week = weekStart(today());
+        String week = pastWeek();
         configureProfile(token, week);
         createLog(token, LocalDate.parse(week).plusDays(1).toString());
         String reportId = saveReport(token, week, "Weekly summary for testing.");
@@ -38,7 +38,7 @@ class ReportPdfTest extends IntegrationTestSupport {
     @Test
     void anotherUserCannotDownloadTheReport() throws Exception {
         String owner = register(uniqueEmail("reportowner"));
-        String week = weekStart(today());
+        String week = pastWeek();
         configureProfile(owner, week);
         createLog(owner, LocalDate.parse(week).plusDays(1).toString());
         String reportId = saveReport(owner, week, "Owner summary.");
@@ -51,7 +51,7 @@ class ReportPdfTest extends IntegrationTestSupport {
     @Test
     void blankSummaryReturns400() throws Exception {
         String token = register(uniqueEmail("reportinvalid"));
-        String week = weekStart(today());
+        String week = pastWeek();
         configureProfile(token, week);
         String body = objectMapper.writeValueAsString(Map.of(
                 "week_start", week, "summary", "   "));

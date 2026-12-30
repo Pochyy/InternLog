@@ -15,7 +15,7 @@ class LogJournalTest extends IntegrationTestSupport {
     void timeInAndOutUpdatesMetrics() throws Exception {
         String email = uniqueEmail("logs");
         String token = register(email);
-        String start = weekStart(today());
+        String start = pastWeek();
         configureProfile(token, start);
         createLog(token, LocalDate.parse(start).plusDays(1).toString());
 
@@ -28,9 +28,9 @@ class LogJournalTest extends IntegrationTestSupport {
     @Test
     void invalidTimeLogReturns400() throws Exception {
         String token = register(uniqueEmail("invalidlog"));
-        configureProfile(token, weekStart(today()));
+        configureProfile(token, pastWeek());
         String body = objectMapper.writeValueAsString(Map.of(
-                "log_date", LocalDate.parse(weekStart(today())).plusDays(1).toString(),
+                "log_date", LocalDate.parse(pastWeek()).plusDays(1).toString(),
                 "time_in", "8:00",
                 "break_minutes", 60));
 
@@ -42,7 +42,7 @@ class LogJournalTest extends IntegrationTestSupport {
     @Test
     void anotherUserCannotChangeALog() throws Exception {
         String owner = register(uniqueEmail("owner"));
-        String start = weekStart(today());
+        String start = pastWeek();
         configureProfile(owner, start);
         String logId = createLog(owner, LocalDate.parse(start).plusDays(1).toString());
 
@@ -61,7 +61,7 @@ class LogJournalTest extends IntegrationTestSupport {
     @Test
     void journalsSupportSearchAndRejectAnotherUser() throws Exception {
         String owner = register(uniqueEmail("journal"));
-        String date = LocalDate.parse(weekStart(today())).plusDays(1).toString();
+        String date = LocalDate.parse(pastWeek()).plusDays(1).toString();
         String journalId = createJournal(owner, date, "Investigated the integration timeout bug.");
 
         mockMvc.perform(auth(get("/api/journals?q=timeout"), owner))
@@ -74,9 +74,19 @@ class LogJournalTest extends IntegrationTestSupport {
     }
 
     @Test
-    void logsAndJournalsArePaginated() throws Exception {
+    void journalsArePaginated() throws Exception {
+        String token = register(uniqueEmail("journal-pages"));
+        createJournal(token, pastWeek(), "First synthetic journal entry.");
+        createJournal(token, LocalDate.parse(pastWeek()).plusDays(1).toString(), "Second synthetic journal entry.");
+        mockMvc.perform(auth(get("/api/journals?limit=1&page=2"), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.journals.length()").value(1))
+                .andExpect(jsonPath("$.data.pagination.total").value(2));
+    }
+
+    @Test
+    void logsArePaginated() throws Exception {
         String token = register(uniqueEmail("pages"));
-        String start = weekStart(today());
+        String start = pastWeek();
         configureProfile(token, start);
         createLog(token, LocalDate.parse(start).plusDays(1).toString());
         createLog(token, LocalDate.parse(start).plusDays(2).toString());

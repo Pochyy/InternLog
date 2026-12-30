@@ -18,12 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class JournalService {
+    private final com.internlog.repo.UserRepository users;
     private final JournalEntryRepository journals;
     private final GeminiService geminiService;
     private final AppProperties properties;
 
-    public JournalService(JournalEntryRepository journals, GeminiService geminiService, AppProperties properties) {
-        this.journals = journals;
+    public JournalService(com.internlog.repo.UserRepository users, JournalEntryRepository journals, GeminiService geminiService, AppProperties properties) {
+        this.users = users; this.journals = journals;
         this.geminiService = geminiService;
         this.properties = properties;
     }
@@ -71,6 +72,7 @@ public class JournalService {
 
     @Transactional
     public Dtos.JournalResponse create(User user, Dtos.JournalRequest request) {
+        users.lockById(user.getUserId()).orElseThrow();
         if (!DateTimeUtils.isValidDate(request.entryDate())) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Journal date must be a valid calendar date in YYYY-MM-DD format.");
@@ -102,6 +104,7 @@ public class JournalService {
 
     @Transactional
     public Dtos.JournalResponse update(User user, String journalId, Dtos.JournalRequest request) {
+        users.lockById(user.getUserId()).orElseThrow();
         JournalEntry journal = owned(user, journalId);
         if (!DateTimeUtils.isValidDate(request.entryDate())) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
@@ -132,6 +135,7 @@ public class JournalService {
 
     @Transactional
     public void delete(User user, String journalId) {
+        users.lockById(user.getUserId()).orElseThrow();
         journals.delete(owned(user, journalId));
     }
 

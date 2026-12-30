@@ -34,6 +34,21 @@ interface ApiService {
     @POST("auth/forgot-password")
     suspend fun forgotPassword(@Body body: ForgotPasswordRequest): Response<ApiEnvelope<ForgotPasswordData>>
 
+    @POST("auth/resend-verification")
+    suspend fun resendVerification(): Response<ApiEnvelope<JsonElement>>
+
+    @POST("auth/verify-email")
+    suspend fun verifyEmail(@Body body: VerifyEmailRequest): Response<ApiEnvelope<AuthData>>
+
+    @POST("auth/request-email-change")
+    suspend fun requestEmailChange(@Body body: EmailChangeRequest): Response<ApiEnvelope<JsonElement>>
+
+    @POST("auth/enable-password")
+    suspend fun enablePassword(@Body body: EnablePasswordRequest): Response<ApiEnvelope<AuthData>>
+
+    @POST("auth/google/link")
+    suspend fun linkGoogle(@Body body: GoogleSignInRequest): Response<ApiEnvelope<AuthData>>
+
     @GET("auth/verify-reset-token")
     suspend fun verifyResetToken(@Query("token") token: String): Response<ApiEnvelope<ResetTokenData>>
 

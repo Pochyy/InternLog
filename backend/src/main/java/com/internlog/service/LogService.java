@@ -20,14 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class LogService {
+    private final com.internlog.repo.UserRepository users;
     private final DailyTimeLogRepository logs;
     private final OjtProfileRepository profiles;
     private final MetricsService metricsService;
     private final AppProperties properties;
 
-    public LogService(DailyTimeLogRepository logs, OjtProfileRepository profiles,
+    public LogService(com.internlog.repo.UserRepository users, DailyTimeLogRepository logs, OjtProfileRepository profiles,
                       MetricsService metricsService, AppProperties properties) {
-        this.logs = logs;
+        this.users = users; this.logs = logs;
         this.profiles = profiles;
         this.metricsService = metricsService;
         this.properties = properties;
@@ -79,7 +80,9 @@ public class LogService {
                 Dtos.Pagination.of(page, limit, result.getTotalElements()));
     }
 
+    @Transactional
     public Dtos.LogMutationResponse timeIn(User user, Dtos.TimeInRequest request) {
+        users.lockById(user.getUserId()).orElseThrow();
         OjtProfile profile = profiles.findByUserUserId(user.getUserId())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                         "Please configure your OJT profile before logging training hours."));
@@ -135,6 +138,7 @@ public class LogService {
 
     @Transactional
     public Dtos.LogMutationResponse timeOut(User user, String logId, Dtos.TimeOutRequest request) {
+        users.lockById(user.getUserId()).orElseThrow();
         DailyTimeLog log = ownedLog(user, logId);
         if ("completed".equals(log.getStatus())) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
@@ -171,6 +175,7 @@ public class LogService {
 
     @Transactional
     public Dtos.LogMutationResponse update(User user, String logId, Dtos.UpdateLogRequest request) {
+        users.lockById(user.getUserId()).orElseThrow();
         DailyTimeLog log = ownedLog(user, logId);
         OjtProfile profile = profiles.findByUserUserId(user.getUserId())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
@@ -251,6 +256,7 @@ public class LogService {
 
     @Transactional
     public Dtos.LogMutationResponse delete(User user, String logId) {
+        users.lockById(user.getUserId()).orElseThrow();
         DailyTimeLog log = ownedLog(user, logId);
         logs.delete(log);
         metricsService.recalculateProfileCache(user.getUserId());

@@ -39,37 +39,29 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         }
 
         String token = header.substring(7);
-        if (revokedTokenRepository.existsByToken(token)) {
-            chain.doFilter(request, response);
-            return;
-        }
-
         try {
-            Claims claims = jwtService.parse(token);
-            String userId = claims.get("user_id", String.class);
-            Optional<User> user = userRepository.findById(userId == null ? "" : userId);
-            if (user.isEmpty()) {
-                chain.doFilter(request, response);
-                return;
+            if (!revokedTokenRepository.existsByToken(com.internlog.common.TokenHash.sha256(token))) {
+                Claims claims = jwtService.parse(token);
+                String userId = claims.get("user_id", String.class);
+                Optional<User> user = userRepository.findById(userId == null ? "" : userId);
+                Integer version = claims.get("token_version", Integer.class);
+                if (user.isPresent() && version != null && version == user.get().getTokenVersion()) {
+                    var authentication = new UsernamePasswordAuthenticationToken(
+                            user.get(), null, List.of(new SimpleGrantedAuthority(
+                                Boolean.TRUE.equals(user.get().getEmailVerified()) && Boolean.TRUE.equals(claims.get("verified", Boolean.class))
+                                    ? "ROLE_" + user.get().getRole() : "ROLE_verification")));
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                }
             }
-
-            int tokenVersion = claims.get("token_version", Integer.class) == null
-                    ? 0
-                    : claims.get("token_version", Integer.class);
-            if (tokenVersion != user.get().getTokenVersion()) {
-                chain.doFilter(request, response);
-                return;
-            }
-
-            var authentication = new UsernamePasswordAuthenticationToken(
-                    user.get(),
-                    null,
-                    List.of(new SimpleGrantedAuthority("ROLE_" + user.get().getRole())));
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+        } catch (org.springframework.dao.DataAccessException error) {
+            SecurityContextHolder.clearContext();
+            response.setStatus(503);
+            response.setContentType("application/json");
+            response.getWriter().write("{\"success\":false,\"message\":\"Authentication service temporarily unavailable.\"}");
+            return;
         } catch (Exception error) {
             SecurityContextHolder.clearContext();
         }
-
         chain.doFilter(request, response);
     }
 }

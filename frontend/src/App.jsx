@@ -14,6 +14,7 @@ import Journals from './pages/Journals';
 import Reports from './pages/Reports';
 import UserProfile from './pages/UserProfile';
 import NotFound from './pages/NotFound';
+import AccountSecurity from './pages/AccountSecurity';
 
 export default function App() {
   return (
@@ -23,6 +24,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/verify-email" element={<ProtectedRoute allowUnverified><AccountSecurity /></ProtectedRoute>} />
+          <Route path="/account-security" element={<ProtectedRoute allowUnverified><AccountSecurity /></ProtectedRoute>} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/auth/google/callback" element={<GoogleCallback />} />

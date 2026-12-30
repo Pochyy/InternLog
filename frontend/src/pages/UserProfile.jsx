@@ -438,7 +438,7 @@ export default function UserProfile() {
                       </svg>
                     </span>
                     <input
-                      id="profile_email"
+                      id="profile_email" readOnly
                       type="email"
                       className="form-input has-left-icon"
                       placeholder="student@university.edu.ph"
@@ -565,7 +565,7 @@ export default function UserProfile() {
           className="bento-span-5"
           style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
         >
-          <ChangePasswordCard />
+          <p><Link to="/account-security">Manage email verification and Google linking</Link></p><ChangePasswordCard />
 
           <div
             className="bento-card"

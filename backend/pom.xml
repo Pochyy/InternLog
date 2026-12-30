@@ -93,6 +93,12 @@
 
     <build>
         <plugins>
+            <!-- Explicit packaging plugin version; compatible with the Maven wrapper and Spring Boot. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.5.1</version>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

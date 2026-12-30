@@ -39,7 +39,7 @@ class JournalEditorViewModel(private val journalRepository: JournalRepository) :
         initialized = true
 
         if (journalId.isNullOrBlank()) {
-            _state.update { it.copy(entryDate = LocalDate.now().toString()) }
+            _state.update { it.copy(entryDate = LocalDate.now(java.time.ZoneId.of("Asia/Manila")).toString()) }
             return
         }
 

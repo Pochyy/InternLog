@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.internlog.app.ui.auth.ErrorBanner
 
 data class ProfileActions(
+    val onAccountSecurity: () -> Unit = {},
     val onFullNameChange: (String) -> Unit = {},
     val onEmailChange: (String) -> Unit = {},
     val onStudentIdChange: (String) -> Unit = {},
@@ -48,6 +49,7 @@ data class ProfileActions(
 fun ProfileScreen(
     factory: ViewModelProvider.Factory,
     contentPadding: PaddingValues,
+    onAccountSecurity: () -> Unit = {},
     onLoggedOut: () -> Unit
 ) {
     val viewModel: ProfileViewModel = viewModel(factory = factory)
@@ -57,6 +59,7 @@ fun ProfileScreen(
         state = state,
         contentPadding = contentPadding,
         actions = ProfileActions(
+            onAccountSecurity = onAccountSecurity,
             onFullNameChange = viewModel::onFullNameChange,
             onEmailChange = viewModel::onEmailChange,
             onStudentIdChange = viewModel::onStudentIdChange,
@@ -121,6 +124,7 @@ fun ProfileContent(
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = state.email,
+                    readOnly = true,
                     onValueChange = actions.onEmailChange,
                     label = { Text("Email Address") },
                     singleLine = true,
@@ -169,6 +173,7 @@ fun ProfileContent(
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
+                Button(onClick = actions.onAccountSecurity) { Text("Manage email and Google linking") }
                 Text(
                     text = "Change Password",
                     style = MaterialTheme.typography.titleMedium,

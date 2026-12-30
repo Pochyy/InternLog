@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
 
         LaunchedEffect(container) {
             container.sessionManager.load()
+            if (!container.sessionManager.currentToken.isNullOrBlank()) container.authRepository.me()
             sessionReady = true
         }
 
@@ -47,6 +48,8 @@ class MainActivity : ComponentActivity() {
             val startDestination =
                 if (container.sessionManager.currentToken.isNullOrBlank()) {
                     Routes.LOGIN
+                } else if (container.sessionManager.needsVerification) {
+                    Routes.ACCOUNT_SECURITY
                 } else {
                     Routes.DASHBOARD
                 }

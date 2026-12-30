@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DailyTimeLogRepository extends JpaRepository<DailyTimeLog, String> {
+    boolean existsByUserUserIdAndLogDateLessThan(String userId, String logDate);
     Optional<DailyTimeLog> findByUserUserIdAndLogDate(String userId, String logDate);
     Optional<DailyTimeLog> findByLogIdAndUserUserId(String logId, String userId);
     Optional<DailyTimeLog> findFirstByUserUserIdAndStatusOrderByLogDateDescCreatedAtDesc(String userId, String status);

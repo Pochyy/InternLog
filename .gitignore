@@ -58,3 +58,29 @@ backend/target/
 backend/data/*.mv.db
 backend/data/*.trace.db
 backend/data/*.lock.db
+
+# Local academic submission materials (preserve locally; do not publish accidentally)
+docs/final-submission/
+
+# Local Android SDK copies (never commit SDK binaries)
+.local-android-sdk/
+
+
+# Private local archive: preserve original academic evidence and handoff notes
+/docs/private-archive/
+
+# Any local environment file except explicit examples
+.env.*
+!.env.example
+!.env.*.example
+
+# Local service configuration, private keys and compiler metadata
+google-services.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.sqlite
+*.sqlite3
+android/.kotlin/

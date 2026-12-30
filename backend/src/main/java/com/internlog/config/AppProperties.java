@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 @Setter
 public class AppProperties {
     private String timezone = "Asia/Manila";
-    private boolean seedDemo = true;
+    private boolean seedDemo = false;
     private Jwt jwt = new Jwt();
     private Cors cors = new Cors();
     private RateLimit rateLimit = new RateLimit();
@@ -23,7 +23,7 @@ public class AppProperties {
     @Getter
     @Setter
     public static class Jwt {
-        private String secret = "internlog_super_secret_jwt_key_2026_it342_sia";
+        private String secret = "";
         private long expiresHours = 24;
     }
 

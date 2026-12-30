@@ -66,6 +66,16 @@ class ReportDetailViewModel(
         }
     }
 
+    fun refreshSources() {
+        val current = _state.value
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true) }
+            reportRepository.detail(current.weekStart)
+                .onSuccess { detail -> _state.update { it.copy(detail = detail, isLoading = false, error = null, message = "Sources refreshed. Review your draft before saving.") } }
+                .onFailure { error -> _state.update { it.copy(isLoading = false, error = error.message) } }
+        }
+    }
+
     fun onSummaryChange(value: String) {
         _state.update { it.copy(summary = value) }
     }
@@ -79,6 +89,10 @@ class ReportDetailViewModel(
 
             reportRepository.summarize(current.weekStart)
                 .onSuccess { data ->
+                    if (data.sourceRevision != current.detail?.sourceRevision) {
+                        _state.update { it.copy(isPolishing = false, error = "Source records changed. Refresh and review before generating again.") }
+                        return@onSuccess
+                    }
                     _state.update {
                         it.copy(
                             isPolishing = false,
@@ -114,15 +128,15 @@ class ReportDetailViewModel(
             _state.update { it.copy(isSaving = true, error = null, message = null) }
 
             val result = savedReport?.let { report ->
-                reportRepository.update(report.reportId, summary)
-            } ?: reportRepository.save(current.weekStart, summary)
+                reportRepository.update(report.reportId, summary, current.detail?.sourceRevision.orEmpty())
+            } ?: reportRepository.save(current.weekStart, summary, current.detail?.sourceRevision.orEmpty())
 
             result
                 .onSuccess { report ->
                     _state.update { state ->
                         state.copy(
                             isSaving = false,
-                            detail = state.detail?.copy(savedReport = report),
+                            detail = state.detail?.copy(savedReport = report, stale = false),
                             summary = report.summary,
                             aiDraftNotice = false,
                             message = "Weekly report saved."

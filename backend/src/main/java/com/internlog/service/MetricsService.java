@@ -42,13 +42,14 @@ public class MetricsService {
         double averageDailyHours = completedDays > 0
                 ? Math.round((renderedHours / completedDays) * 100.0) / 100.0
                 : 8;
+        String today = DateTimeUtils.today(properties.getTimezone());
         String forecast = computeEstimatedCompletionDate(
                 profile.get().getStartDate(),
                 requiredHours,
-                renderedHours,
-                averageDailyHours,
+                minutes / 60.0,
+                completedDays > 0 ? minutes / (60.0 * completedDays) : 8.0,
                 profile.get().getWorkingDays(),
-                DateTimeUtils.today(properties.getTimezone()));
+                today, logs.existsByUserUserIdAndLogDateAndStatus(userId, today, "completed"));
 
         return new MetricsDto(
                 true,
@@ -69,6 +70,11 @@ public class MetricsService {
             double averageDailyHours,
             String workingDays,
             String today) {
+        return computeEstimatedCompletionDate(startDate, requiredHours, renderedHours, averageDailyHours, workingDays, today, false);
+    }
+
+    public String computeEstimatedCompletionDate(String startDate, double requiredHours, double renderedHours,
+            double averageDailyHours, String workingDays, String today, boolean todayCompleted) {
         double remaining = requiredHours - renderedHours;
         if (!Double.isFinite(remaining) || remaining <= 0) return today;
 
@@ -80,7 +86,7 @@ public class MetricsService {
                 : 8;
         LocalDate cursor = startDate != null && startDate.compareTo(today) > 0
                 ? LocalDate.parse(startDate)
-                : LocalDate.parse(today);
+                : LocalDate.parse(today).plusDays(todayCompleted ? 1 : 0);
         double remainingHours = remaining;
         int safety = 0;
 

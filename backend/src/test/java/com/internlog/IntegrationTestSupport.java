@@ -26,11 +26,23 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-@SpringBootTest
+@SpringBootTest(properties = {"spring.config.import=", "spring.datasource.url=jdbc:h2:mem:internlog-test;DB_CLOSE_DELAY=-1",
+        "spring.jpa.hibernate.ddl-auto=create-drop", "app.seed-demo=false", "app.reminders.enabled=false"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@org.springframework.context.annotation.Import(IntegrationTestSupport.MailCapture.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public abstract class IntegrationTestSupport {
+    @org.springframework.boot.test.context.TestConfiguration
+    public static class MailCapture {
+        private final java.util.Map<String, String> codes = new java.util.concurrent.ConcurrentHashMap<>();
+        @org.springframework.transaction.event.TransactionalEventListener
+        public void delivered(com.internlog.service.AccountMailService.Delivery event) {
+            codes.put(event.email() + ":" + event.purpose(), event.code());
+        }
+        public String code(String email, String purpose) { return codes.get(email + ":" + purpose); }
+    }
+    @Autowired protected MailCapture mail;
     @Autowired
     protected MockMvc mockMvc;
 
@@ -59,7 +71,7 @@ public abstract class IntegrationTestSupport {
         return prefix + "-" + UUID.randomUUID() + "@test.edu.ph";
     }
 
-    protected String register(String email) throws Exception {
+    protected String registerPending(String email) throws Exception {
         String body = objectMapper.writeValueAsString(Map.of(
                 "full_name", "Test Student",
                 "email", email,
@@ -72,6 +84,17 @@ public abstract class IntegrationTestSupport {
         JsonNode json = objectMapper.readTree(response);
         return json.path("data").path("token").asText();
     }
+
+    protected String verify(String email, String pending) throws Exception {
+        String code = mail.code(email, "VERIFY");
+        org.junit.jupiter.api.Assertions.assertNotNull(code);
+        String response = mockMvc.perform(auth(post("/api/auth/verify-email"), pending)
+                .contentType("application/json").content(objectMapper.writeValueAsString(Map.of("code", code))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).path("data").path("token").asText();
+    }
+
+    protected String register(String email) throws Exception { return verify(email, registerPending(email)); }
 
     protected void configureProfile(String token, String startDate) throws Exception {
         configureProfile(token, startDate, "Monday,Tuesday,Wednesday,Thursday,Friday");
@@ -120,9 +143,10 @@ public abstract class IntegrationTestSupport {
     }
 
     protected String saveReport(String token, String weekStart, String summary) throws Exception {
+        String revision = reportRevision(token, weekStart);
         String body = objectMapper.writeValueAsString(Map.of(
                 "week_start", weekStart,
-                "summary", summary));
+                "summary", summary, "source_revision", revision));
         String response = mockMvc.perform(post("/api/reports/weekly")
                         .header("Authorization", "Bearer " + token)
                         .contentType("application/json").content(body))
@@ -130,6 +154,14 @@ public abstract class IntegrationTestSupport {
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).path("data").path("report").path("report_id").asText();
     }
+
+    protected String reportRevision(String token, String weekStart) throws Exception {
+        String response = mockMvc.perform(auth(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/reports/weekly").param("week_start", weekStart), token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).path("data").path("source_revision").asText();
+    }
+
+    protected String pastWeek() { return weekStart(LocalDate.parse(today()).minusDays(7).toString()); }
 
     protected MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder builder, String token) {
         return builder.header("Authorization", "Bearer " + token);

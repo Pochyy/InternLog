@@ -18,12 +18,16 @@ public class ProfileService {
     private static final List<String> VALID_DAYS = List.of(
             "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday");
 
+    private final com.internlog.repo.UserRepository users;
     private final OjtProfileRepository profiles;
     private final MetricsService metricsService;
+    private final com.internlog.repo.DailyTimeLogRepository logs;
+    private final com.internlog.repo.WeeklyReportRepository reports;
+    private final com.internlog.repo.JournalEntryRepository journals;
 
-    public ProfileService(OjtProfileRepository profiles, MetricsService metricsService) {
-        this.profiles = profiles;
-        this.metricsService = metricsService;
+    public ProfileService(com.internlog.repo.UserRepository users, OjtProfileRepository profiles, MetricsService metricsService, com.internlog.repo.DailyTimeLogRepository logs, com.internlog.repo.WeeklyReportRepository reports, com.internlog.repo.JournalEntryRepository journals) {
+        this.users = users; this.profiles = profiles;
+        this.metricsService = metricsService; this.logs = logs; this.reports = reports; this.journals = journals;
     }
 
     public Dtos.ProfileResponse getProfile(String userId) {
@@ -56,6 +60,17 @@ public class ProfileService {
             }
         }
 
+        users.lockById(user.getUserId()).orElseThrow();
+        var existing = profiles.findByUserUserId(user.getUserId());
+        if (existing.isPresent() && !request.startDate().equals(existing.get().getStartDate())) {
+            if (logs.existsByUserUserIdAndLogDateLessThan(user.getUserId(), request.startDate())
+                    || reports.existsByUserUserIdAndWeekStartLessThan(user.getUserId(), DateTimeUtils.weekStart(request.startDate()))
+                    || (DateTimeUtils.weekStart(request.startDate()).compareTo(DateTimeUtils.weekStart(existing.get().getStartDate())) > 0
+                        && journals.countByUserUserIdAndEntryDateBetween(user.getUserId(), DateTimeUtils.weekStart(existing.get().getStartDate()),
+                            DateTimeUtils.addDays(DateTimeUtils.weekStart(request.startDate()), -1)) > 0)) {
+                throw new ApiException(HttpStatus.CONFLICT, "Start date would invalidate existing attendance, report-eligible journals, or a saved report.");
+            }
+        }
         String now = DateTimeUtils.nowIso();
         OjtProfile profile = profiles.findByUserUserId(user.getUserId()).orElseGet(() -> {
             OjtProfile created = new OjtProfile();

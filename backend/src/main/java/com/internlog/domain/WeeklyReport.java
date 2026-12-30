@@ -46,4 +46,7 @@ public class WeeklyReport {
 
     @Column(name = "updated_at", nullable = false, length = 40)
     private String updatedAt;
+
+    @Column(name = "source_fingerprint", length = 64)
+    private String sourceFingerprint;
 }

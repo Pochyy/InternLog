@@ -42,12 +42,17 @@ public class UserService {
     @Transactional
     public Dtos.UserUpdateResponse updateProfile(User user, Dtos.UserProfileUpdateRequest request) {
         String email = request.email().trim().toLowerCase();
+        user = users.lockById(user.getUserId()).orElseThrow();
+        if (!email.equalsIgnoreCase(user.getEmail())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Use the verified email change workflow to change your email.");
+        }
         Optional<User> duplicateEmail = users.findByEmailIgnoreCase(email);
         if (duplicateEmail.isPresent() && !duplicateEmail.get().getUserId().equals(user.getUserId())) {
             throw new ApiException(HttpStatus.CONFLICT,
                     "This email address is already associated with another account.");
         }
 
+        String ownerId = user.getUserId();
         String studentId = trimToNull(request.studentIdNumber());
         if (studentId != null) {
             if (!studentId.matches("^[A-Za-z0-9-]{4,30}$")) {
@@ -55,7 +60,7 @@ public class UserService {
                         "Student ID Number must be 4-30 characters using letters, numbers, or hyphens (e.g., 2023-10482).");
             }
             Optional<User> duplicateId = users.findAll().stream()
-                    .filter(other -> !other.getUserId().equals(user.getUserId()))
+                    .filter(other -> !other.getUserId().equals(ownerId))
                     .filter(other -> studentId.equalsIgnoreCase(other.getStudentIdNumber()))
                     .findFirst();
             if (duplicateId.isPresent()) {
@@ -108,7 +113,7 @@ public class UserService {
                 user.getProfilePictureUrl(), user.getStudentIdNumber(), user.getContactNumber(),
                 user.getAcademicProgram(), user.getCreatedAt(),
                 user.getUpdatedAt() == null ? user.getCreatedAt() : user.getUpdatedAt(),
-                user.getLastLoginAt());
+                user.getLastLoginAt(), Boolean.TRUE.equals(user.getEmailVerified()), user.getPasswordState() == null ? "UNKNOWN" : user.getPasswordState(), user.getGoogleId() != null);
     }
 
     private Dtos.OjtProfileDto attachMetrics(OjtProfile profile, String userId) {

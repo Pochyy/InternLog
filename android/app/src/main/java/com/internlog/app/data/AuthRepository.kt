@@ -20,7 +20,7 @@ class AuthRepository(
         )
     }.mapSuspend { envelope ->
         val data = envelope.requireData()
-        sessionManager.save(data.token)
+        sessionManager.save(data.token, data.user.emailVerified)
         data
     }
 
@@ -28,7 +28,7 @@ class AuthRepository(
         api.login(LoginRequest(email = email.trim().lowercase(), password = password))
     }.mapSuspend { envelope ->
         val data = envelope.requireData()
-        sessionManager.save(data.token)
+        sessionManager.save(data.token, data.user.emailVerified)
         data
     }
 
@@ -36,7 +36,7 @@ class AuthRepository(
         api.googleSignIn(GoogleSignInRequest(idToken = idToken))
     }.mapSuspend { envelope ->
         val data = envelope.requireData()
-        sessionManager.save(data.token)
+        sessionManager.save(data.token, data.user.emailVerified)
         data
     }
 
@@ -44,7 +44,7 @@ class AuthRepository(
         api.googleSignIn(GoogleSignInRequest(code = code, state = state))
     }.mapSuspend { envelope ->
         val data = envelope.requireData()
-        sessionManager.save(data.token)
+        sessionManager.save(data.token, data.user.emailVerified)
         data
     }
 
@@ -52,7 +52,7 @@ class AuthRepository(
         safeApiCall { api.googleUrl() }.mapSuspend { it.requireData() }
 
     suspend fun me(): Result<MeData> =
-        safeApiCall { api.me() }.mapSuspend { it.requireData() }
+        safeApiCall { api.me() }.mapSuspend { it.requireData().also { data -> sessionManager.needsVerification = !data.user.emailVerified } }
 
     suspend fun logout(): Result<String?> {
         val result = safeApiCall { api.logout() }
@@ -81,6 +81,18 @@ class AuthRepository(
     suspend fun forgotPassword(email: String): Result<ForgotPasswordData> = safeApiCall {
         api.forgotPassword(ForgotPasswordRequest(email = email.trim().lowercase()))
     }.mapSuspend { it.requireData() }
+
+    suspend fun resendVerification(): Result<String?> = safeApiCall { api.resendVerification() }.map { it.message }
+    suspend fun requestEmailChange(email: String): Result<String?> = safeApiCall { api.requestEmailChange(EmailChangeRequest(email.trim())) }.map { it.message }
+    suspend fun verifyEmail(code: String): Result<AuthData> = safeApiCall { api.verifyEmail(VerifyEmailRequest(code.trim())) }.mapSuspend {
+        it.requireData().also { data -> sessionManager.save(data.token, data.user.emailVerified) }
+    }
+    suspend fun enablePassword(password: String): Result<AuthData> = safeApiCall { api.enablePassword(EnablePasswordRequest(password)) }.mapSuspend {
+        it.requireData().also { data -> sessionManager.save(data.token, data.user.emailVerified) }
+    }
+    suspend fun linkGoogle(idToken: String): Result<AuthData> = safeApiCall { api.linkGoogle(GoogleSignInRequest(idToken = idToken)) }.mapSuspend {
+        it.requireData().also { data -> sessionManager.save(data.token, data.user.emailVerified) }
+    }
 
     suspend fun verifyResetToken(token: String): Result<ResetTokenData> = safeApiCall {
         api.verifyResetToken(token.trim())

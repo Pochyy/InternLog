@@ -81,7 +81,13 @@ public class ReportService {
                 context.currentWeekStart, Dtos.Pagination.of(page, limit, total));
     }
 
+    @Transactional
     public Dtos.WeeklyDetailDto detail(String userId, String weekStart) {
+        users.lockById(userId).orElseThrow();
+        return materialize(userId, weekStart);
+    }
+
+    private Dtos.WeeklyDetailDto materialize(String userId, String weekStart) {
         WeekContext week = weekContext(userId, weekStart);
         List<DailyTimeLog> logRows = logs.findByUserUserIdAndStatusAndLogDateBetweenOrderByLogDateAsc(
                 userId, "completed", week.weekStart, week.weekEnd);
@@ -127,7 +133,12 @@ public class ReportService {
         WeeklyReport saved = reports.findByUserUserIdAndWeekStart(userId, week.weekStart).orElse(null);
         User user = users.findById(userId).orElseThrow(() ->
                 new ApiException(HttpStatus.NOT_FOUND, "User account not found."));
-        int totalMinutes = (int) logs.sumRenderedMinutesBetween(userId, week.weekStart, week.weekEnd);
+        int totalMinutes = logRows.stream().mapToInt(DailyTimeLog::getRenderedMinutes).sum();
+        Dtos.StudentDto student = new Dtos.StudentDto(user.getFullName(), user.getEmail(),
+                user.getStudentIdNumber(), user.getAcademicProgram());
+        Dtos.WeeklyProfileDto profile = new Dtos.WeeklyProfileDto(week.profile.getCompanyName(), week.profile.getRequiredHours(),
+                week.profile.getStartDate(), week.profile.getWorkingDays());
+        String revision = fingerprint(week, dailyRows, journalRows, student, profile);
 
         return new Dtos.WeeklyDetailDto(
                 week.weekNumber,
@@ -138,14 +149,11 @@ public class ReportService {
                 dailyRows,
                 excerpts,
                 serialize(saved),
-                new Dtos.StudentDto(user.getFullName(), user.getEmail(),
-                        user.getStudentIdNumber(), user.getAcademicProgram()),
-                new Dtos.WeeklyProfileDto(week.profile.getCompanyName(), week.profile.getRequiredHours(),
-                        week.profile.getStartDate(), week.profile.getWorkingDays()));
+                student, profile, revision, saved != null && !revision.equals(saved.getSourceFingerprint()));
     }
 
     public Dtos.SummarizeResponse summarize(String userId, String weekStart) {
-        Dtos.WeeklyDetailDto detail = detail(userId, weekStart);
+        Dtos.WeeklyDetailDto detail = materialize(userId, weekStart);
         if (detail.dailyRows().isEmpty() && detail.journalExcerpts().isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "No completed time logs or journal entries were found for this week.");
@@ -153,61 +161,94 @@ public class ReportService {
         GeminiService.GeminiResult result = geminiService.summarizeWeeklyReport(
                 userId, detail.weekStart(), detail.weekEnd(), detail.dailyRows(), detail.journalExcerpts());
         return new Dtos.SummarizeResponse(result.draft(), result.model(), false,
-                detail.weekStart(), detail.weekEnd());
+                detail.weekStart(), detail.weekEnd(), detail.sourceRevision());
     }
 
     @Transactional
-    public SaveResult save(String userId, String weekStart, String summary) {
-        WeekContext week = weekContext(userId, weekStart);
+    public SaveResult save(String userId, String weekStart, String summary, String sourceRevision) {
+        users.lockById(userId).orElseThrow();
+        Dtos.WeeklyDetailDto detail = materialize(userId, weekStart);
+        requireRevision(detail, sourceRevision);
         String text = normalizeSummary(summary);
-        int totalMinutes = (int) logs.sumRenderedMinutesBetween(userId, week.weekStart, week.weekEnd);
         String now = DateTimeUtils.nowIso();
-        Optional<WeeklyReport> existing = reports.findByUserUserIdAndWeekStart(userId, week.weekStart);
+        Optional<WeeklyReport> existing = reports.findByUserUserIdAndWeekStart(userId, weekStart);
         boolean created = existing.isEmpty();
         WeeklyReport report = existing.orElseGet(() -> {
             WeeklyReport value = new WeeklyReport();
             value.setReportId(UUID.randomUUID().toString());
-            value.setUser(week.profile.getUser());
-            value.setWeekStart(week.weekStart);
+            value.setUser(users.getReferenceById(userId));
+            value.setWeekStart(detail.weekStart());
             value.setCreatedAt(now);
             return value;
         });
-        report.setWeekEnd(week.weekEnd);
-        report.setTotalMinutes(totalMinutes);
+        report.setWeekEnd(detail.weekEnd());
+        report.setTotalMinutes(detail.totalMinutes());
         report.setSummary(text);
+        report.setSourceFingerprint(detail.sourceRevision());
         report.setUpdatedAt(now);
         reports.save(report);
         return new SaveResult(serialize(report), created);
     }
 
     @Transactional
-    public Dtos.SavedReportDto update(String userId, String reportId, String summary, String requestedWeekStart) {
+    public Dtos.SavedReportDto update(String userId, String reportId, String summary, String requestedWeekStart, String sourceRevision) {
+        users.lockById(userId).orElseThrow();
         WeeklyReport report = reports.findByReportIdAndUserUserId(reportId, userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Weekly report not found."));
         if (requestedWeekStart != null && !requestedWeekStart.isBlank()
                 && !requestedWeekStart.trim().equals(report.getWeekStart())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "The report week cannot be changed.");
         }
-        WeekContext week = weekContext(userId, report.getWeekStart());
+        var detail = materialize(userId, report.getWeekStart());
+        requireRevision(detail, sourceRevision);
         report.setSummary(normalizeSummary(summary));
-        report.setTotalMinutes((int) logs.sumRenderedMinutesBetween(userId, week.weekStart, week.weekEnd));
-        report.setWeekEnd(week.weekEnd);
+        report.setTotalMinutes(detail.totalMinutes());
+        report.setWeekEnd(detail.weekEnd());
+        report.setSourceFingerprint(detail.sourceRevision());
         report.setUpdatedAt(DateTimeUtils.nowIso());
         reports.save(report);
         return serialize(report);
     }
 
+    @Transactional
     public PdfResult pdf(String userId, String reportId) {
+        users.lockById(userId).orElseThrow();
         WeeklyReport report = reports.findByReportIdAndUserUserId(reportId, userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Weekly report not found."));
-        Dtos.WeeklyDetailDto detail = detail(userId, report.getWeekStart());
-        Dtos.WeeklyDetailDto withSaved = new Dtos.WeeklyDetailDto(
-                detail.weekNumber(), detail.weekStart(), detail.weekEnd(), detail.totalMinutes(),
-                detail.totalHours(), detail.dailyRows(), detail.journalExcerpts(),
-                serialize(report), detail.student(), detail.ojtProfile());
-        return new PdfResult(pdfService.render(withSaved), report.getWeekStart());
+        Dtos.WeeklyDetailDto detail = materialize(userId, report.getWeekStart());
+        if (detail.stale()) throw new ApiException(HttpStatus.CONFLICT, "Report needs review. Refresh the week and save again before exporting.");
+        return new PdfResult(pdfService.render(detail), report.getWeekStart());
     }
 
+    private void requireRevision(Dtos.WeeklyDetailDto detail, String revision) {
+        if (!detail.sourceRevision().equals(revision))
+            throw new ApiException(HttpStatus.CONFLICT, "Source records changed. Refresh the week, review your draft and save again.");
+    }
+
+    private String fingerprint(WeekContext week, List<Dtos.DailyRowDto> rows, List<JournalEntry> journals,
+                               Dtos.StudentDto student, Dtos.WeeklyProfileDto profile) {
+        try {
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var root = mapper.createObjectNode();
+            root.put("version", 1);
+            root.put("week", week.weekStart);
+            root.put("number", week.weekNumber);
+            root.set("rows", mapper.valueToTree(rows));
+            root.set("student", mapper.valueToTree(student));
+            root.set("profile", mapper.valueToTree(profile));
+            var entries = root.putArray("journals");
+            for (JournalEntry journal : journals) {
+                var entry = entries.addObject();
+                entry.put("id", journal.getJournalId()); entry.put("date", journal.getEntryDate());
+                entry.put("raw", journal.getRawNotes()); entry.put("polished", journal.getPolishedContent());
+                entry.put("skills", journal.getSkillsLearned()); entry.put("challenges", journal.getChallengesEncountered());
+                entry.put("ai", journal.isAiAssisted());
+            }
+            return com.internlog.common.TokenHash.sha256(mapper.writeValueAsString(root));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
+            throw new IllegalStateException("Unable to fingerprint report sources", error);
+        }
+    }
     private WeekContext weekContext(String userId, String requestedWeekStart) {
         OjtProfile profile = profiles.findByUserUserId(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,

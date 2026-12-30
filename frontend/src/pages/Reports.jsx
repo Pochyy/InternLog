@@ -138,6 +138,7 @@ export default function Reports() {
         method: 'POST',
         body: JSON.stringify({ week_start: selectedWeek })
       });
+      if (res.data?.source_revision !== detail?.source_revision) throw new Error("Source records changed. Refresh sources and review before generating again.");
       setSummary(res.data?.draft || '');
       setAiDraftNotice(true);
     } catch (err) {
@@ -165,15 +166,15 @@ export default function Reports() {
       const res = existingReportId
         ? await apiRequest(`/reports/weekly/${existingReportId}`, {
             method: 'PUT',
-            body: JSON.stringify({ summary: trimmed })
+            body: JSON.stringify({ summary: trimmed, source_revision: detail?.source_revision })
           })
         : await apiRequest('/reports/weekly', {
             method: 'POST',
-            body: JSON.stringify({ week_start: selectedWeek, summary: trimmed })
+            body: JSON.stringify({ week_start: selectedWeek, summary: trimmed, source_revision: detail?.source_revision })
           });
 
       const savedReport = res.data?.report;
-      setDetail((previous) => (previous ? { ...previous, saved_report: savedReport } : previous));
+      setDetail((previous) => (previous ? { ...previous, saved_report: savedReport, stale: false } : previous));
       setSummary(savedReport?.summary || trimmed);
       setAiDraftNotice(false);
       setSuccess('Weekly report saved.');
@@ -185,6 +186,14 @@ export default function Reports() {
     }
   };
 
+  const refreshSources = async () => {
+    if (!selectedWeek) return;
+    setLoadingDetail(true);
+    try {
+      const res = await apiRequest('/reports/weekly?week_start=' + encodeURIComponent(selectedWeek));
+      setDetail(res.data); setSuccess('Sources refreshed. Review your existing draft before saving.'); setError('');
+    } catch (err) { setError(err.message); } finally { setLoadingDetail(false); }
+  };
   const handleDownload = async () => {
     const reportId = detail?.saved_report?.report_id;
     if (!reportId) {
@@ -313,7 +322,7 @@ export default function Reports() {
                 <select
                   id="report-week"
                   className="form-input"
-                  value={selectedWeek}
+                  value={selectedWeek} disabled={loadingDetail || saving || aiPending || downloadPending}
                   onChange={(event) => setSelectedWeek(event.target.value)}
                 >
                   {weeks.map((week) => (
@@ -375,7 +384,7 @@ export default function Reports() {
                   value={summary}
                   placeholder="Summarize the week: what you worked on, what you learned, and what you delivered."
                   onChange={(event) => setSummary(event.target.value)}
-                  disabled={loadingDetail || saving}
+                  disabled={loadingDetail || saving || aiPending}
                 />
               </div>
 
@@ -400,12 +409,14 @@ export default function Reports() {
                   type="button"
                   className="btn btn-accent"
                   onClick={handleDownload}
-                  disabled={!savedReport || downloadPending || loadingDetail}
+                  disabled={!savedReport || detail?.stale || downloadPending || loadingDetail || saving || aiPending}
                 >
                   {downloadPending ? 'Preparing PDF...' : 'Download PDF'}
                 </button>
               </div>
 
+              {detail?.stale && <p role="alert">Saved report needs review. Refresh sources and save again before exporting.</p>}
+              <button type="button" className="btn btn-secondary" onClick={refreshSources} disabled={loadingDetail || saving || aiPending || downloadPending}>Refresh sources (keep draft)</button>
               {!savedReport && (
                 <p className="field-hint">Save the summary before downloading the PDF.</p>
               )}

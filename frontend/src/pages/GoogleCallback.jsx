@@ -20,6 +20,8 @@ export default function GoogleCallback() {
     startedRef.current = true;
 
     const expectedState = sessionStorage.getItem(STATE_KEY);
+    const linking = sessionStorage.getItem('internlog_google_link_state') === state;
+    sessionStorage.removeItem('internlog_google_link_state');
 
     if (googleError) {
       sessionStorage.removeItem(STATE_KEY);
@@ -40,7 +42,7 @@ export default function GoogleCallback() {
 
     (async () => {
       try {
-        await loginWithGoogle(code, state);
+        await loginWithGoogle(code, state, linking);
         sessionStorage.removeItem(STATE_KEY);
         navigate('/dashboard', { replace: true });
       } catch (err) {

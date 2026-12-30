@@ -53,7 +53,7 @@ fun ForgotPasswordContent(
 ) {
     AuthScaffold(
         title = "Forgot Password",
-        subtitle = "Enter your registered email to generate a recovery token."
+        subtitle = "Enter your registered email to request a private recovery code."
     ) {
         ErrorBanner(state.error)
 
@@ -77,46 +77,11 @@ fun ForgotPasswordContent(
                 .height(50.dp)
                 .testTag("forgot_submit")
         ) {
-            Text(if (state.isLoading) "Generating..." else "Generate Recovery Token")
+            Text(if (state.isLoading) "Requesting..." else "Request Recovery Code")
         }
 
-        state.devReset?.let { reset ->
-            Spacer(modifier = Modifier.height(16.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Development recovery link",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SelectionContainer {
-                        Text(
-                            text = reset.resetPath,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (reset.expiresInMinutes != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Expires in ${reset.expiresInMinutes} minutes.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(onClick = { onResetNow(reset.resetToken) }) {
-                        Text("Reset password now")
-                    }
-                }
-            }
-        }
-
+        state.message?.let { Text(it) }
+        TextButton(onClick = { onResetNow("") }) { Text("Enter emailed recovery code") }
         Spacer(modifier = Modifier.height(8.dp))
         TextButton(onClick = onBackToLogin) {
             Text("Back to sign in")

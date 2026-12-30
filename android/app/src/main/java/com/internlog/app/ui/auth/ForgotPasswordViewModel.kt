@@ -3,7 +3,7 @@ package com.internlog.app.ui.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.internlog.app.data.AuthRepository
-import com.internlog.app.data.DevResetDto
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +14,7 @@ data class ForgotPasswordUiState(
     val email: String = "",
     val isLoading: Boolean = false,
     val error: String? = null,
-    val devReset: DevResetDto? = null
+    val message: String? = null
 )
 
 class ForgotPasswordViewModel(private val authRepository: AuthRepository) : ViewModel() {
@@ -35,12 +35,12 @@ class ForgotPasswordViewModel(private val authRepository: AuthRepository) : View
         }
 
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null, devReset = null) }
+            _state.update { it.copy(isLoading = true, error = null, message = null) }
 
             authRepository.forgotPassword(current.email)
                 .onSuccess { data ->
                     _state.update {
-                        it.copy(isLoading = false, devReset = data.devReset, error = null)
+                        it.copy(isLoading = false, message = data.message, error = null)
                     }
                 }
                 .onFailure { error ->

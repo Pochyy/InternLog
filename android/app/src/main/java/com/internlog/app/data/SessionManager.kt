@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 class SessionManager(
     private val store: SessionStore,
@@ -13,6 +14,9 @@ class SessionManager(
     var currentToken: String? = null
         private set
 
+    @Volatile var needsVerification: Boolean = true
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+
     private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val sessionExpired: SharedFlow<Unit> = _sessionExpired
 
@@ -20,20 +24,27 @@ class SessionManager(
         currentToken = store.readToken()
     }
 
-    suspend fun save(token: String) {
-        currentToken = token
+    suspend fun save(token: String, verified: Boolean = true) = mutex.withLock {
         store.writeToken(token)
+        currentToken = token
+        needsVerification = !verified
     }
 
-    suspend fun clear() {
-        currentToken = null
+    suspend fun clear() = mutex.withLock {
         store.writeToken(null)
+        currentToken = null
+        needsVerification = true
     }
-
-    fun onUnauthorized() {
+    fun onUnauthorized(rejectedToken: String? = currentToken) {
+        if (rejectedToken == null) return
         scope.launch {
-            clear()
-            _sessionExpired.tryEmit(Unit)
+            mutex.withLock {
+                if (currentToken != rejectedToken) return@withLock
+                store.writeToken(null)
+                currentToken = null
+                needsVerification = true
+                _sessionExpired.tryEmit(Unit)
+            }
         }
     }
 }

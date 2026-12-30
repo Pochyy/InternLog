@@ -34,6 +34,16 @@ public class User {
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
 
+    // Null is deliberately treated as UNKNOWN / unverified for legacy rows.
+    @Column(name = "password_state", length = 12)
+    private String passwordState;
+
+    @Column(name = "email_verified")
+    private Boolean emailVerified;
+
+    @Column(name = "email_verified_at", length = 40)
+    private String emailVerifiedAt;
+
     @Column(nullable = false, length = 20)
     private String role = "student";
 

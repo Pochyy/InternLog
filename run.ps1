@@ -9,21 +9,15 @@ $backendEnv = Join-Path $backend '.env'
 $backendEnvExample = Join-Path $backend '.env.example'
 
 if (-not (Test-Path (Join-Path $frontend 'node_modules'))) {
-  Write-Host 'Installing frontend dependencies...' -ForegroundColor Cyan
-  Push-Location $frontend
-  try {
-    npm install
-  } finally {
-    Pop-Location
-  }
+  throw 'Frontend dependencies are missing. Install them only after authorizing downloads.'
 }
 
 if (-not (Test-Path $backendEnv)) {
-  Copy-Item $backendEnvExample $backendEnv
-  Write-Host 'Created backend/.env from backend/.env.example.' -ForegroundColor Yellow
-  Write-Host 'Set JWT_SECRET and, for live AI/email/Google, the provider keys before using the app.' -ForegroundColor Yellow
+  throw 'Configure backend/.env yourself using .env.example and the migration runbook. Do not start against an existing database before authorization.'
 }
 
+Write-Warning 'Starting a backend can modify its configured database. Confirm that the database is isolated or its use has been explicitly authorized.'
+if ((Read-Host 'Type START to confirm') -cne 'START') { return }
 Write-Host 'Starting InternLog Spring Boot backend and Vite frontend...' -ForegroundColor Green
 Start-Process powershell -ArgumentList @(
   '-NoExit',

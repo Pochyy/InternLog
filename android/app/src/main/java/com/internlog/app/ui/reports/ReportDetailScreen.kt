@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ import com.internlog.app.ui.auth.ErrorBanner
 import com.internlog.app.ui.formatHours
 
 data class ReportDetailActions(
+    val onRefreshSources: () -> Unit = {},
     val onSummaryChange: (String) -> Unit = {},
     val onGenerateAiSummary: () -> Unit = {},
     val onSaveSummary: () -> Unit = {},
@@ -63,6 +65,7 @@ fun ReportDetailScreen(
     ReportDetailContent(
         state = state,
         actions = ReportDetailActions(
+            onRefreshSources = viewModel::refreshSources,
             onSummaryChange = viewModel::onSummaryChange,
             onGenerateAiSummary = viewModel::generateAiSummary,
             onSaveSummary = viewModel::saveSummary,
@@ -114,6 +117,8 @@ fun ReportDetailContent(
                 .padding(16.dp)
         ) {
             ErrorBanner(state.error)
+            if (detail?.stale == true) Text("Saved report needs review before PDF export.")
+            TextButton(onClick = actions.onRefreshSources) { Text("Refresh sources (keep draft)") }
             state.message?.let { message ->
                 Text(
                     text = message,
@@ -237,7 +242,7 @@ fun ReportDetailContent(
 
                     Button(
                         onClick = actions.onDownloadPdf,
-                        enabled = savedReport != null && !state.isDownloading,
+                        enabled = savedReport != null && detail?.stale != true && !state.isDownloading,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("reports_download")

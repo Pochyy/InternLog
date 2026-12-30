@@ -49,7 +49,7 @@ class AuthInterceptor(private val tokenProvider: () -> String?) : Interceptor {
 /**
  * Clears the session once when an authenticated request is rejected.
  */
-class UnauthorizedInterceptor(private val onUnauthorized: () -> Unit) : Interceptor {
+class UnauthorizedInterceptor(private val onUnauthorized: (String) -> Unit) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val response = chain.proceed(request)
@@ -59,7 +59,7 @@ class UnauthorizedInterceptor(private val onUnauthorized: () -> Unit) : Intercep
             request.header("Authorization") != null &&
             !isPublicPath(request.url.encodedPath)
         ) {
-            onUnauthorized()
+            onUnauthorized(request.header("Authorization")!!.removePrefix("Bearer "))
         }
 
         return response
@@ -82,7 +82,7 @@ object ApiClient {
     fun create(
         baseUrl: String,
         tokenProvider: () -> String?,
-        onUnauthorized: () -> Unit,
+        onUnauthorized: (String) -> Unit,
         logRequests: Boolean
     ): ApiService {
         val json = Json {

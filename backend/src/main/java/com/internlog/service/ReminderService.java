@@ -38,28 +38,25 @@ public class ReminderService {
     private final DailyTimeLogRepository logs;
     private final JournalEntryRepository journals;
     private final WeeklyReportRepository reports;
-    private final NotificationLogRepository notifications;
     private final EmailService emailService;
     private final MetricsService metricsService;
-    private final SchedulerLockService schedulerLocks;
+    private final ReminderClaimService claims;
     private final AppProperties properties;
-    private volatile String lastRunDate;
 
     public ReminderService(UserRepository users, OjtProfileRepository profiles, DailyTimeLogRepository logs,
                            JournalEntryRepository journals, WeeklyReportRepository reports,
-                           NotificationLogRepository notifications, EmailService emailService,
-                           MetricsService metricsService, SchedulerLockService schedulerLocks,
-                           AppProperties properties) {
+                           EmailService emailService,
+                           MetricsService metricsService,
+                           AppProperties properties, ReminderClaimService claims) {
         this.users = users;
         this.profiles = profiles;
         this.logs = logs;
         this.journals = journals;
         this.reports = reports;
-        this.notifications = notifications;
         this.emailService = emailService;
         this.metricsService = metricsService;
-        this.schedulerLocks = schedulerLocks;
-        this.properties = properties;
+
+        this.properties = properties; this.claims = claims;
     }
 
     @Scheduled(fixedDelay = 15 * 60 * 1000L, initialDelay = 60_000L)
@@ -69,26 +66,16 @@ public class ReminderService {
 
         ZonedDateTime now = ZonedDateTime.now(ZoneId.of(properties.getTimezone()));
         String date = now.toLocalDate().toString();
-        if (now.getHour() != reminders.getHour() || date.equals(lastRunDate)) return;
-
-        String lockKey = "reminder-" + date;
-        if (!schedulerLocks.acquire(lockKey, 120)) {
-            log.info("Reminder run for {} skipped; another instance owns the lock", date);
-            return;
-        }
-
-        lastRunDate = date;
+        if (now.getHour() < reminders.getHour()) return;
+        // A fresh eligibility scan permits same-day retries. Per-notification claims are authoritative.
         try {
             Map<String, Object> result = runReminders(null, date, false);
             log.info("Reminder run {} enabled={} unlogged={} weekly={}", date,
-                    result.get("enabled"),
-                    counts(result.get("unlogged")), counts(result.get("weekly")));
+                    result.get("enabled"), counts(result.get("unlogged")), counts(result.get("weekly")));
         } catch (Exception error) {
-            schedulerLocks.release(lockKey);
-            log.error("Reminder run failed for {}: {}", date, error.getMessage());
+            log.error("Reminder scan failed; eligible records will be reconsidered on the next tick.");
         }
     }
-
     @SuppressWarnings("unchecked")
     private String counts(Object value) {
         if (!(value instanceof Map<?, ?> map)) return "0/0/0";
@@ -201,57 +188,22 @@ public class ReminderService {
     }
 
     private void deliver(Summary summary, User user, String type, String referenceDate, EmailContent email) {
-        Optional<NotificationLog> existing = notifications
-                .findByUserUserIdAndNotificationTypeAndReferenceDate(user.getUserId(), type, referenceDate);
-        if (existing.isPresent() && "sent".equals(existing.get().getStatus())) {
-            summary.skip(user, "already_notified");
-            return;
-        }
-
-        NotificationLog record = existing.orElseGet(NotificationLog::new);
-        if (record.getNotificationId() == null) {
-            record.setNotificationId(UUID.randomUUID().toString());
-            record.setUser(user);
-            record.setNotificationType(type);
-            record.setReferenceDate(referenceDate);
-        }
-        record.setStatus("pending");
-        record.setSentAt(null);
-        record.setProviderMessageId(null);
-        record.setErrorMessage(null);
+        ReminderClaimService.Claim claim = claims.claim(user.getUserId(), type, referenceDate, java.time.Instant.now());
+        if (claim == null) { summary.skip(user, "not_eligible_or_already_claimed"); return; }
+        EmailService.EmailResult result;
         try {
-            notifications.saveAndFlush(record);
-        } catch (DataIntegrityViolationException error) {
-            Optional<NotificationLog> raced = notifications
-                    .findByUserUserIdAndNotificationTypeAndReferenceDate(user.getUserId(), type, referenceDate);
-            if (raced.isPresent() && "sent".equals(raced.get().getStatus())) {
-                summary.skip(user, "already_notified");
-                return;
-            }
-            record = raced.orElse(record);
+            result = emailService.sendEmail(claim.email(), email.subject(), email.text(), email.html());
+        } catch (RuntimeException ex) {
+            result = null;
         }
-
-        EmailService.EmailResult result = emailService.sendEmail(
-                user.getEmail(), email.subject(), email.text(), email.html());
-        if (result.ok()) {
-            record.setStatus("sent");
-            record.setSentAt(DateTimeUtils.nowIso());
-            record.setProviderMessageId(result.messageId());
-            record.setErrorMessage(null);
-            notifications.save(record);
-            summary.sent(user);
-        } else {
-            record.setStatus("failed");
-            record.setErrorMessage(result.error() == null ? "Email failed."
-                    : result.error().length() > 500 ? result.error().substring(0, 500) : result.error());
-            notifications.save(record);
-            summary.failed(user, result.error());
-        }
+        claims.finish(user.getUserId(), claim, result, java.time.Instant.now());
+        if (result != null && result.ok()) summary.sent(user);
+        else summary.failed(user, "Email acceptance not confirmed.");
     }
-
     private List<StudentRow> studentRows(String userId, boolean requireProfile) {
         List<StudentRow> rows = new ArrayList<>();
         for (User user : users.findByRole("student")) {
+            if (!Boolean.TRUE.equals(user.getEmailVerified())) continue;
             if (userId != null && !userId.isBlank() && !userId.equals(user.getUserId())) continue;
             Optional<OjtProfile> profile = profiles.findByUserUserId(user.getUserId());
             if (requireProfile && profile.isEmpty()) continue;

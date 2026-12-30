@@ -76,7 +76,7 @@ public final class Dtos {
             String academicProgram,
             String createdAt,
             String updatedAt,
-            String lastLoginAt) {
+            String lastLoginAt, boolean emailVerified, String passwordState, boolean googleLinked) {
     }
 
     public record OjtProfileDto(
@@ -100,12 +100,10 @@ public final class Dtos {
     public record TokenData(String token) {
     }
 
-    public record DevResetDto(String resetToken, String resetPath, int expiresInMinutes, String expiresAt) {
-    }
-
-    public record ForgotPasswordData(String email, DevResetDto devReset) {
-    }
-
+    public record ForgotPasswordData(String message) {}
+    public record VerifyEmailRequest(@NotBlank String code) {}
+    public record EmailChangeRequest(@NotBlank @Email @Size(max = 255) String email) {}
+    public record EnablePasswordRequest(@NotBlank @Size(min = 6) String password) {}
     public record ResetTokenData(String email, String fullName, String expiresAt) {
     }
 
@@ -325,7 +323,7 @@ public final class Dtos {
             List<JournalExcerptDto> journalExcerpts,
             SavedReportDto savedReport,
             StudentDto student,
-            WeeklyProfileDto ojtProfile) {
+            WeeklyProfileDto ojtProfile, String sourceRevision, boolean stale) {
     }
 
     public record SummarizeRequest(@NotBlank(message = "week_start is required in YYYY-MM-DD format.") String weekStart) {
@@ -335,17 +333,17 @@ public final class Dtos {
             @NotBlank(message = "week_start is required in YYYY-MM-DD format.") String weekStart,
             @NotBlank(message = "Summary must be between 1 and 5,000 characters long.")
             @Size(max = 5000, message = "Summary must be between 1 and 5,000 characters long.")
-            String summary) {
+            String summary, @NotBlank String sourceRevision) {
     }
 
     public record UpdateWeeklyRequest(
             @NotBlank(message = "Summary must be between 1 and 5,000 characters long.")
             @Size(max = 5000, message = "Summary must be between 1 and 5,000 characters long.")
             String summary,
-            String weekStart) {
+            String weekStart, @NotBlank String sourceRevision) {
     }
 
-    public record SummarizeResponse(String draft, String model, boolean persisted, String weekStart, String weekEnd) {
+    public record SummarizeResponse(String draft, String model, boolean persisted, String weekStart, String weekEnd, String sourceRevision) {
     }
 
     public record ReportResponse(SavedReportDto report) {

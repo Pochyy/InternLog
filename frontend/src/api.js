@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_BASE_URL = import.meta.env?.VITE_API_URL || 'http://localhost:5000/api';
 
 const PUBLIC_AUTH_ENDPOINTS = [
   '/auth/login',
@@ -11,11 +11,12 @@ const PUBLIC_AUTH_ENDPOINTS = [
 ];
 
 function isPublicAuthEndpoint(endpoint) {
-  return PUBLIC_AUTH_ENDPOINTS.some((path) => endpoint.startsWith(path));
+  return PUBLIC_AUTH_ENDPOINTS.includes(endpoint.split('?')[0]);
 }
 
 function handleExpiredSession(response, token, endpoint) {
-  if (response.status !== 401 || !token || isPublicAuthEndpoint(endpoint)) return;
+  if (response.status !== 401 || !token || isPublicAuthEndpoint(endpoint)
+      || localStorage.getItem('internlog_token') !== token) return;
   localStorage.removeItem('internlog_token');
   if (window.location.pathname !== '/login') {
     window.location.assign('/login');
@@ -30,7 +31,7 @@ export async function apiRequest(endpoint, options = {}) {
 
   const headers = {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...((token && !isPublicAuthEndpoint(endpoint)) ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {})
   };
 
@@ -39,6 +40,7 @@ export async function apiRequest(endpoint, options = {}) {
     headers
   });
 
+  handleExpiredSession(response, token, endpoint);
   const data = await response.json().catch(() => ({
     success: false,
     message: 'Unexpected server response.'
@@ -64,6 +66,7 @@ export async function downloadFile(endpoint, fallbackName) {
   });
 
   if (!response.ok) {
+    handleExpiredSession(response, token, endpoint);
     const data = await response.json().catch(() => ({}));
     throw new Error(data.message || `Download failed with status ${response.status}`);
   }

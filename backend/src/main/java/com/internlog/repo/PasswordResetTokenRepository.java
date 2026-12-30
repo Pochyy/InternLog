@@ -9,6 +9,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetToken, String> {
     Optional<PasswordResetToken> findByTokenHash(String tokenHash);
+    Optional<PasswordResetToken> findFirstByUserUserIdAndPurposeOrderByCreatedAtDesc(String userId, String purpose);
+
+    @Modifying
+    @Query("update PasswordResetToken p set p.usedAt = :usedAt where p.user.userId = :userId and p.purpose = :purpose and p.usedAt is null")
+    int invalidatePurpose(@Param("userId") String userId, @Param("purpose") String purpose, @Param("usedAt") String usedAt);
+
+    @Modifying
+    @Query("update PasswordResetToken p set p.usedAt = :usedAt where p.tokenHash = :hash and p.usedAt is null")
+    int consume(@Param("hash") String hash, @Param("usedAt") String usedAt);
 
     @Modifying
     @Query("update PasswordResetToken p set p.usedAt = :usedAt where p.user.userId = :userId and p.usedAt is null")
